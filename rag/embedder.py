@@ -50,8 +50,12 @@ def check_embedding_model(base_url: str, model: str, timeout: float, list_models
         )
 
 
-def document_text(chunk: Chunk, prefix: str) -> str:
-    return prefix + chunk.testo
+def document_text(chunk: Chunk, prefix: str, titolo_nel_testo: bool = False) -> str:
+    if not titolo_nel_testo:
+        return prefix + chunk.testo
+    doc = chunk.documento
+    intestazione = doc.titolo if doc.capitolo is None else f"{doc.titolo} — {doc.capitolo}"
+    return prefix + f"{intestazione}\n\n{chunk.testo}"
 
 
 def query_text(question: str, prefix: str) -> str:

@@ -235,3 +235,20 @@ def test_ingest_aggiunge_campo_senza_embedding(chunks, idx):
     attesi = {point_id(c.id_passaggio): c.contiene_dosi for c in chunks}
     assert {pid: p["contiene_dosi"] for pid, p in payloads.items()} == attesi
     assert any(attesi.values())
+
+
+def test_ingest_titolo_ricalcola_senza_nuovi_punti(chunks, idx):
+    senza = dataclasses.replace(SETTINGS, titolo_nel_testo=False)
+    con = dataclasses.replace(SETTINGS, titolo_nel_testo=True)
+    run_ingest(chunks, FakeEmbedder(), idx, senza)
+    meta = idx.meta()
+    emb = FakeEmbedder()
+    r = run_ingest(chunks, emb, idx, con)
+    assert r.calcolati == len(chunks)
+    assert r.prima == r.dopo == len(chunks)
+    assert r.aggiunti == 0 and r.rimossi == 0
+    assert idx.meta() == meta
+    testi = [t for lotto in emb.calls for t in lotto]
+    assert all(c.documento.titolo in t for c, t in zip(chunks, testi))
+    for c in chunks:
+        assert idx.payloads()[point_id(c.id_passaggio)]["testo"] == c.testo

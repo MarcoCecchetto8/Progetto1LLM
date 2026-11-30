@@ -73,7 +73,7 @@ def build_payload(chunk: Chunk, impronta: str) -> dict:
 
 
 def indexed_text(chunk: Chunk, settings: RagSettings) -> str:
-    return document_text(chunk, settings.prefix_documento)
+    return document_text(chunk, settings.prefix_documento, settings.titolo_nel_testo)
 
 
 @dataclass

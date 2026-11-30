@@ -92,3 +92,15 @@ def test_fake_embedder_deterministico():
     assert a != b
     assert len(a) == f.dim == 64
     assert f.calls == [["Il Brodo di carne", "zuppa"], ["il brodo di CARNE"]]
+
+
+def test_document_text_con_titolo():
+    ricetta = Document("ricetta", "ricetta-007", 7, "Cappelletti all'uso di Romagna", "Minestre in brodo", ())
+    assert document_text(Chunk(ricetta, 0, 1, "testo"), "search_document: ", True) == (
+        "search_document: Cappelletti all'uso di Romagna — Minestre in brodo\n\ntesto"
+    )
+    intro = Document("introduzione", "introduzione-minestre", None, "Introduzione: Minestre", None, ())
+    assert document_text(Chunk(intro, 0, 1, "testo"), "search_document: ", True) == (
+        "search_document: Introduzione: Minestre\n\ntesto"
+    )
+    assert document_text(Chunk(ricetta, 0, 1, "testo"), "search_document: ") == "search_document: testo"

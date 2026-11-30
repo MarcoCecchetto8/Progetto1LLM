@@ -19,7 +19,7 @@ class RagSettings:
     embedding_batch: int = 32
     prefix_documento: str = "search_document: "
     prefix_domanda: str = "search_query: "
-    titolo_nel_testo: bool = False
+    titolo_nel_testo: bool = True
 
 
 def _get(env: Mapping[str, str], name: str, default: str | None = None) -> str:
@@ -71,7 +71,7 @@ def load_rag_settings(env: Mapping[str, str]) -> RagSettings:
     prefix_doc = _prefix(env, "EMBEDDING_PREFIX_DOCUMENTO", "search_document: ")
     prefix_query = _prefix(env, "EMBEDDING_PREFIX_DOMANDA", "search_query: ")
 
-    titolo = _get(env, "RAG_TITOLO_NEL_TESTO", "false").lower()
+    titolo = _get(env, "RAG_TITOLO_NEL_TESTO", "true").lower()
     if titolo not in ("true", "false"):
         raise ConfigError(f"RAG_TITOLO_NEL_TESTO non valida: '{titolo}' (valori ammessi: true, false).")
 

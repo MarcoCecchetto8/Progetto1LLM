@@ -20,7 +20,7 @@ def test_rag_defaults():
         embedding_batch=32,
         prefix_documento="search_document: ",
         prefix_domanda="search_query: ",
-        titolo_nel_testo=False,
+        titolo_nel_testo=True,
     )
     assert s.timeout == 120.0
 
