@@ -530,7 +530,7 @@ $env:TEST_DATABASE_URL = "postgresql://lab:cambiami@127.0.0.1:5433/lab"
 python -m pytest tests/test_chat_store.py
 ```
 
-Esito al 2026-11-24: 903 test superati e 1 saltato (con `TEST_DATABASE_URL` su un PostgreSQL temporaneo; il test saltato vale solo per PostgreSQL e non ha senso sull'archivio in memoria). Alcuni test avviano davvero un server MCP di prova in stdio (`tests/mcp_test_server.py`): ogni avvio richiede alcuni secondi.
+Esito al 2026-11-30 (senza `TEST_DATABASE_URL`): 1117 test superati e 11 saltati in circa 4 minuti; i test del RAG (`tests/test_rag_*.py`) usano un embedder finto e `QdrantClient(":memory:")`, quindi non servono né LM Studio né Qdrant. Non eseguire due suite in parallelo: alcuni test usano porte fisse e si bloccano. Esito al 2026-11-24: 903 test superati e 1 saltato (con `TEST_DATABASE_URL` su un PostgreSQL temporaneo; il test saltato vale solo per PostgreSQL e non ha senso sull'archivio in memoria). Alcuni test avviano davvero un server MCP di prova in stdio (`tests/mcp_test_server.py`): ogni avvio richiede alcuni secondi.
 
 ## Verifica diretta del server MCP
 
