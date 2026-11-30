@@ -36,6 +36,7 @@ class Risultato:
     n_chunk: int
     testo: str
     fonte: str
+    contiene_dosi: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class Ricercatore:
         domanda: str,
         k: int = DEFAULT_TOP_K,
         capitolo: str | None = None,
+        solo_dosi: bool = False,
     ) -> EsitoRicerca:
         if not domanda.strip():
             raise SearchError("La domanda è vuota.")
@@ -87,7 +89,7 @@ class Ricercatore:
             self.index.collection,
         )
         vettore = self.embedder.embed([query_text(domanda, self.prefisso_domanda)])[0]
-        trovati = self.index.search(vettore, k, capitolo)
+        trovati = self.index.search(vettore, k, capitolo, solo_dosi)
         risultati = [
             Risultato(
                 rango=i,
@@ -102,6 +104,7 @@ class Ricercatore:
                 n_chunk=p["n_chunk"],
                 testo=p["testo"],
                 fonte=p["fonte"],
+                contiene_dosi=bool(p.get("contiene_dosi", False)),
             )
             for i, (score, p) in enumerate(trovati, start=1)
         ]
@@ -132,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("domanda")
     parser.add_argument("--capitolo", default=None, help="limita a un capitolo")
     parser.add_argument("--k", type=int, default=DEFAULT_TOP_K)
+    parser.add_argument(
+        "--solo-dosi", action="store_true", help="solo passaggi con elenco di dosi"
+    )
     args = parser.parse_args(argv)
     load_dotenv()
     try:
@@ -139,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         embedder, index = build_services(settings)
         esito = Ricercatore(
             embedder, index, settings.prefix_documento, settings.prefix_domanda
-        ).cerca(args.domanda, args.k, args.capitolo)
+        ).cerca(args.domanda, args.k, args.capitolo, args.solo_dosi)
     except (
         ConfigError,
         EmbeddingError,

@@ -66,6 +66,7 @@ def build_payload(chunk: Chunk, impronta: str) -> dict:
         "n_chunk": chunk.n_chunk,
         "id_passaggio": chunk.id_passaggio,
         "testo": chunk.testo,
+        "contiene_dosi": chunk.contiene_dosi,
         "fonte": FONTE,
         "impronta": impronta,
     }
@@ -106,6 +107,8 @@ def run_ingest(
             settings.prefix_domanda,
             settings.collection,
         )
+    if found is not None:
+        index.ensure_indexes()
     esistenti = index.payloads() if found is not None else {}
     prima = len(esistenti)
 

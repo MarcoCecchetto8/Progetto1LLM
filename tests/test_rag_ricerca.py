@@ -123,3 +123,13 @@ def test_main_errori(monkeypatch, capsys, idx):
     assert "vuota" in capsys.readouterr().err
     assert ricerca.main(["brodo", "--k", "2"]) == 0
     assert "Brodo" in capsys.readouterr().out
+
+
+def test_cerca_solo_dosi_e_capitolo(ric):
+    esito = ric.cerca("brodo", k=3, solo_dosi=True)
+    assert esito.risultati and len(esito.risultati) <= 3
+    assert all(x.contiene_dosi for x in esito.risultati)
+    esito = ric.cerca("brodo", k=3, capitolo="Brodi, gelatina e sughi", solo_dosi=True)
+    assert 0 < len(esito.risultati) <= 3
+    assert all(x.contiene_dosi for x in esito.risultati)
+    assert all(x.capitolo == "Brodi, gelatina e sughi" for x in esito.risultati)

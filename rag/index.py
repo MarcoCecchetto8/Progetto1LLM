@@ -70,12 +70,23 @@ class ChunkIndex:
             ),
             metadata=meta.as_dict(),
         )
-        for campo in ("capitolo", "tipo"):
+        self._crea_indici()
+
+    def _crea_indici(self) -> None:
+        schemi = (
+            ("capitolo", models.PayloadSchemaType.KEYWORD),
+            ("tipo", models.PayloadSchemaType.KEYWORD),
+            ("contiene_dosi", models.PayloadSchemaType.BOOL),
+        )
+        for campo, schema in schemi:
             self.client.create_payload_index(
-                self.collection,
-                field_name=campo,
-                field_schema=models.PayloadSchemaType.KEYWORD,
+                self.collection, field_name=campo, field_schema=schema
             )
+
+    @_traduce_errori
+    def ensure_indexes(self) -> None:
+        """Crea gli indici sui campi di filtro in una collezione esistente (idempotente)."""
+        self._crea_indici()
 
     @_traduce_errori
     def drop(self) -> None:
@@ -132,19 +143,28 @@ class ChunkIndex:
 
     @_traduce_errori
     def search(
-        self, vector: list[float], k: int, capitolo: str | None = None
+        self,
+        vector: list[float],
+        k: int,
+        capitolo: str | None = None,
+        solo_dosi: bool = False,
     ) -> list[tuple[float, dict]]:
         if not self.client.collection_exists(self.collection):
             raise CollectionMissing(self.collection)
-        filtro = None
+        condizioni = []
         if capitolo is not None:
-            filtro = models.Filter(
-                must=[
-                    models.FieldCondition(
-                        key="capitolo", match=models.MatchValue(value=capitolo)
-                    )
-                ]
+            condizioni.append(
+                models.FieldCondition(
+                    key="capitolo", match=models.MatchValue(value=capitolo)
+                )
             )
+        if solo_dosi:
+            condizioni.append(
+                models.FieldCondition(
+                    key="contiene_dosi", match=models.MatchValue(value=True)
+                )
+            )
+        filtro = models.Filter(must=condizioni) if condizioni else None
         risposta = self.client.query_points(
             self.collection,
             query=vector,

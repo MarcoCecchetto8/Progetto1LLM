@@ -53,10 +53,10 @@ def load_domande(path: Path) -> list[Domanda]:
 
 
 def _filtri_ricerca(domanda: Domanda, filtri: bool) -> dict:
-    """Filtri passati a cerca. Qui il task della modifica A aggiungerà solo_dosi."""
+    """Filtri passati a cerca: unico punto in cui si decide capitolo e solo_dosi."""
     if not filtri:
-        return {"capitolo": None}
-    return {"capitolo": domanda.capitolo}
+        return {"capitolo": None, "solo_dosi": False}
+    return {"capitolo": domanda.capitolo, "solo_dosi": domanda.solo_dosi}
 
 
 def valuta(

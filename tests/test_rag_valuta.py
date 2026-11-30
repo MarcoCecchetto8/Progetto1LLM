@@ -35,9 +35,11 @@ class RicercatoreFinto:
     def __init__(self, esiti):
         self.esiti = esiti
         self.chiamate = []
+        self.solo_dosi = []
 
-    def cerca(self, domanda, k=5, capitolo=None):
+    def cerca(self, domanda, k=5, capitolo=None, solo_dosi=False):
         self.chiamate.append((domanda, k, capitolo))
+        self.solo_dosi.append(solo_dosi)
         return self.esiti[domanda]
 
 
@@ -129,3 +131,17 @@ def test_domande_rag_json():
             assert re.fullmatch(r"ricetta-\d{3}|intro-[a-z0-9-]+", a)
     assert domande[9].attese == [] and domande[10].attese == []
     assert domande[2].attese == ["ricetta-455", "ricetta-456"]
+
+
+def test_filtri_solo_dosi():
+    esito = EsitoRicerca([ris(1, "ricetta-001")], 5)
+    r = RicercatoreFinto({"d": esito})
+    d = Domanda("d", ["ricetta-001"], solo_dosi=True)
+    valuta([d], r, filtri=True)
+    valuta([d], r, filtri=False)
+    assert r.solo_dosi == [True, False]
+
+
+def test_domande_con_solo_dosi():
+    domande = load_domande(RADICE / "config" / "domande_rag.json")
+    assert [i for i, d in enumerate(domande, 1) if d.solo_dosi] == [1, 7]

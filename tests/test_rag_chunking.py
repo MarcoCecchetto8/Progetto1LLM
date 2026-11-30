@@ -157,3 +157,27 @@ def test_chunk_corpus_posizioni():
         assert [c.posizione for c in suoi] == list(range(len(suoi)))
         assert {c.n_chunk for c in suoi} == {len(suoi)}
     assert [c.documento for c in chunks if c.documento is d2] == [d2]
+
+
+def test_contiene_dosi():
+    testo = ESTRATTO.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    docs = {d.numero: d for d in parse_corpus(testo, chapters=CH, expected_recipes=7)
+            if d.numero is not None}
+    c3 = chunk_document(docs[3], 1200, 200)
+    assert c3[0].contiene_dosi is True
+    c2 = chunk_document(docs[2], 1200, 200)
+    assert any("\n" in c.testo for c in c2)  # i versi
+    assert not any(c.contiene_dosi for c in c2)
+    c1 = chunk_document(docs[1], 1200, 200)
+    assert not any(c.contiene_dosi for c in c1)
+
+
+def test_contiene_dosi_overlap():
+    righe = [f"{i:02d} " + "r" * 36 for i in range(10)]
+    d = doc(Paragraph("\n".join(righe), elenco=True, dosi=True), "b" * 299 + ".")
+    chunks = chunk_document(d, 450, 100)
+    assert len(chunks) == 2
+    assert chunks[0].contiene_dosi is True
+    # il secondo chunk riprende le ultime righe dell'elenco come overlap
+    assert chunks[1].testo.startswith(righe[-1]) or righe[-1] in chunks[1].testo
+    assert chunks[1].contiene_dosi is True

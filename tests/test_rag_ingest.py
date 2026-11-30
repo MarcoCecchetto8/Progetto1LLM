@@ -216,3 +216,22 @@ def test_main_qdrant_irraggiungibile(ambiente, monkeypatch, docs, capsys):
     assert "Qdrant non raggiungibile" in captured.err
     assert "Traceback" not in captured.err
     assert "Chunk:" in captured.out
+
+
+def test_ingest_aggiunge_campo_senza_embedding(chunks, idx):
+    run_ingest(chunks, FakeEmbedder(), idx, SETTINGS)
+    vecchi = {
+        pid: {k: v for k, v in pl.items() if k != "contiene_dosi"}
+        for pid, pl in idx.payloads().items()
+    }
+    idx.set_payloads(list(vecchi.items()))
+    assert all("contiene_dosi" not in p for p in idx.payloads().values())
+    emb = FakeEmbedder()
+    r = run_ingest(chunks, emb, idx, SETTINGS)
+    assert r.calcolati == 0 and r.aggiornati > 0
+    assert emb.calls == []
+    payloads = idx.payloads()
+    assert all("contiene_dosi" in p for p in payloads.values())
+    attesi = {point_id(c.id_passaggio): c.contiene_dosi for c in chunks}
+    assert {pid: p["contiene_dosi"] for pid, p in payloads.items()} == attesi
+    assert any(attesi.values())

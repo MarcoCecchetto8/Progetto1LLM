@@ -88,3 +88,24 @@ def test_qdrant_irraggiungibile():
     idx = ChunkIndex(QdrantClient(url=url, timeout=1, check_compatibility=False), "ricette", url=url)
     with pytest.raises(QdrantUnavailable, match="docker compose ps"):
         idx.meta()
+
+
+def test_search_solo_dosi(idx):
+    idx.create(META)
+    vettori = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0, 0.0]]
+    idx.upsert([
+        (point_id(f"{i}.0"), v, {"capitolo": c, "contiene_dosi": d})
+        for i, (v, c, d) in enumerate(zip(
+            vettori, ("A", "A", "B", "A"), (True, False, True, True)))
+    ])
+    r = idx.search([1.0, 1.0, 1.0], 2, solo_dosi=True)
+    assert len(r) == 2 and all(p["contiene_dosi"] for _, p in r)
+    r = idx.search([1.0, 1.0, 1.0], 5, capitolo="A", solo_dosi=True)
+    assert len(r) == 2
+    assert all(p["contiene_dosi"] and p["capitolo"] == "A" for _, p in r)
+
+
+def test_ensure_indexes_idempotente(idx):
+    idx.create(META)
+    idx.ensure_indexes()
+    idx.ensure_indexes()

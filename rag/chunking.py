@@ -7,8 +7,8 @@ from rag.corpus import Document, Paragraph
 
 _FINE_FRASE = re.compile(r"(?<=[.!?»;])(\s+)")
 
-# Unità: (separatore che la precede, testo, utilizzabile come overlap).
-_Unita = tuple[str, str, bool]
+# Unità: (separatore che la precede, testo, utilizzabile come overlap, da riga di dosi).
+_Unita = tuple[str, str, bool, bool]
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Chunk:
     posizione: int
     n_chunk: int
     testo: str
+    contiene_dosi: bool = False
 
     @property
     def id_passaggio(self) -> str:
@@ -47,11 +48,11 @@ def _parole(testo: str, size: int) -> list[str]:
 def _lunghezza(unita: list[_Unita]) -> int:
     if not unita:
         return 0
-    return sum(len(t) for _, t, _ in unita) + sum(len(s) for s, _, _ in unita[1:])
+    return sum(len(u[1]) for u in unita) + sum(len(u[0]) for u in unita[1:])
 
 
 def _testo(unita: list[_Unita]) -> str:
-    return "".join(t if i == 0 else s + t for i, (s, t, _) in enumerate(unita))
+    return "".join(t if i == 0 else s + t for i, (s, t, _, _) in enumerate(unita))
 
 
 def _overlap(unita: list[_Unita], overlap: int) -> list[_Unita]:
@@ -66,15 +67,15 @@ def _overlap(unita: list[_Unita], overlap: int) -> list[_Unita]:
     return presi
 
 
-def _testi_chunk(doc: Document, size: int, overlap: int) -> list[str]:
-    chiusi: list[str] = []
+def _testi_chunk(doc: Document, size: int, overlap: int) -> list[tuple[str, bool]]:
+    chiusi: list[tuple[str, bool]] = []
     cur: list[_Unita] = []
     nuove = 0  # unità del chunk corrente che non sono overlap
 
     def chiudi() -> None:
         nonlocal cur, nuove
         if nuove > 0:
-            chiusi.append(_testo(cur))
+            chiusi.append((_testo(cur), any(u[3] for u in cur)))
             cur = _overlap(cur, overlap)
             nuove = 0
 
@@ -84,7 +85,7 @@ def _testi_chunk(doc: Document, size: int, overlap: int) -> list[str]:
         # Passo 2: il paragrafo sta nel chunk corrente.
         if _lunghezza(cur) + len(sep) + len(testo) <= size:
             for i, (s, t) in enumerate(_unita_paragrafo(p)):
-                cur.append((sep if i == 0 else s, t, True))
+                cur.append((sep if i == 0 else s, t, True, p.dosi))
                 nuove += 1
             continue
         # Passo 3: chunk corrente abbastanza lungo e paragrafo che sta da solo.
@@ -94,7 +95,7 @@ def _testi_chunk(doc: Document, size: int, overlap: int) -> list[str]:
                 cur = []
             sep = "\n\n" if cur else ""
             for i, (s, t) in enumerate(_unita_paragrafo(p)):
-                cur.append((sep if i == 0 else s, t, True))
+                cur.append((sep if i == 0 else s, t, True, p.dosi))
                 nuove += 1
             continue
         # Passo 4: il paragrafo si aggiunge a frasi (o righe, o parole).
@@ -103,21 +104,21 @@ def _testi_chunk(doc: Document, size: int, overlap: int) -> list[str]:
             s = "\n\n" if i == 0 else s
             if len(t) > size:
                 for j, w in enumerate(_parole(t, size)):
-                    unita.append((s if j == 0 else " ", w, False))
+                    unita.append((s if j == 0 else " ", w, False, p.dosi))
             else:
-                unita.append((s, t, True))
-        for s, t, ovl in unita:
+                unita.append((s, t, True, p.dosi))
+        for s, t, ovl, ds in unita:
             if not cur:
-                cur.append(("", t, ovl))
+                cur.append(("", t, ovl, ds))
                 nuove += 1
             elif _lunghezza(cur) + len(s) + len(t) <= size:
-                cur.append((s, t, ovl))
+                cur.append((s, t, ovl, ds))
                 nuove += 1
             else:
                 chiudi()
                 if cur and _lunghezza(cur) + len(s) + len(t) > size:
                     cur = []
-                cur.append((s if cur else "", t, ovl))
+                cur.append((s if cur else "", t, ovl, ds))
                 nuove += 1
     chiudi()
     return chiusi
@@ -125,7 +126,7 @@ def _testi_chunk(doc: Document, size: int, overlap: int) -> list[str]:
 
 def chunk_document(doc: Document, size: int, overlap: int) -> list[Chunk]:
     testi = _testi_chunk(doc, size, overlap)
-    return [Chunk(doc, i, len(testi), t) for i, t in enumerate(testi)]
+    return [Chunk(doc, i, len(testi), t, d) for i, (t, d) in enumerate(testi)]
 
 
 def chunk_corpus(docs: list[Document], size: int, overlap: int) -> list[Chunk]:
