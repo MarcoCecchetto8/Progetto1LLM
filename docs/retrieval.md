@@ -97,3 +97,60 @@ In 21 s tutti i punti hanno ricevuto il campo **senza ricalcolare gli embedding*
 | 7 panettone | 182.0 ✓, 563.1 ✗, 344.0 ✓, 606.1 ✗, 598.0 ✓ | 182.0 ✓, 344.0 ✓, 598.0 ✓, 562.0 ✓, 596.1 ✓ | i passaggi senza dosi spariscono, ma la ricetta 604 non sale nemmeno nei primi 10 |
 
 (✓ = il passaggio contiene dosi.) Il filtro fa quello che promette: con `solo_dosi` tutti i risultati hanno le dosi, al massimo k. Non migliora le domande del set, per due motivi diversi: la domanda 1 aveva già la fonte al primo posto, la 7 fallisce per il vocabolario («senza lievito di birra» contro «cremor di tartaro e bicarbonato»), e un filtro sui metadati non rende recuperabile un chunk che la similarità non avvicina (slide 17, «limite»). È utile quando la domanda chiede proprio una dose e i passaggi narrativi della stessa ricetta occupano i primi posti.
+
+## Pulizia dei marcatori del trascrittore
+
+Leggendo i risultati dopo la modifica B è emerso un residuo di Project Gutenberg non pulito: 13 note del trascrittore `[Illustrazione: … — NdT: Ø 64 mm nell'illustrazione originale]` (per esempio in testa alla ricetta 182, Krapfen I, che compariva prima nella domanda sul panettone) e un richiamo di nota `[2]` nella ricetta 38. Sono stati aggiunti alle regole di pulizia (slide 12: «un passaggio sporco viene recuperato e restituito così com'è»). L'ingestion successiva ha ricalcolato **solo i 16 chunk cambiati**:
+
+```
+Embedding calcolati: 16, riusati: 1100
+Punti: prima 1116, dopo 1116 (aggiunti 0, aggiornati 16, rimossi 0)
+```
+
+Le tabelle di partenza e dopo A sono state prodotte prima di questa pulizia; quelle dopo B, sotto, dopo.
+
+## Modifica B — titolo e capitolo nel testo indicizzato
+
+Con `RAG_TITOLO_NEL_TESTO=true` (ora predefinito) il testo inviato all'embedder è `search_document: <titolo> — <capitolo>` + riga vuota + testo del chunk; il payload `testo` resta quello originale, quindi la ricerca restituisce il passaggio senza titolo.
+
+**Ingestion dopo la modifica** (stessa collezione, non ricreata):
+
+```
+Embedding calcolati: 1116, riusati: 0
+Punti: prima 1116, dopo 1116 (aggiunti 0, aggiornati 1116, rimossi 0)
+```
+
+Tutte le impronte cambiano, quindi tutti gli embedding vengono ricalcolati (134 s), ma i punti restano 1116: stessi ID, upsert sugli stessi punti.
+
+**Valutazione dopo B** (dopo la pulizia dei marcatori): `python -m rag.valuta --filtri --out docs/valutazioni/dopo-b.md`, stesse condizioni della tabella dopo A; più la stessa senza filtri e con k = 10.
+
+| Configurazione | Trovate (k=5) | MRR (k=5) | Trovate (k=10) |
+|---|---|---|---|
+| Partenza (senza filtri) | 4 su 9 | 0,444 | 6 su 9 |
+| Dopo A (con filtri) | 4 su 9 | 0,444 | 6 su 9 |
+| **Dopo B (con filtri)** | **6 su 9** | **0,537** | **8 su 9** |
+| Dopo B (senza filtri) | 7 su 9 | 0,574 | — |
+
+Domanda per domanda (k = 5; posizione della fonte attesa):
+
+| # | Domanda | Partenza | Dopo A (filtri) | Dopo B (filtri) | Dopo B (senza filtri) | Commento |
+|---|---|---|---|---|---|---|
+| 1 | farina negli gnocchi | 1 | 1 | 1 | 1 | score 0,772 → 0,780 |
+| 2 | vino del pollo alla cacciatora | assente | assente | **1** | **1** | **migliorata**: «cacciatora» era solo nel titolo, ora indicizzato (0,770) |
+| 3 | cacciucco sull'Adriatico | 1 | 1 | 1 | 1 | invariata |
+| 4 | cappelletti per un mangiatore moderato | 1 | 1 | 1 | 1 | invariata |
+| 5 | gnocchi che si sciolgono | assente | assente | **3** | **3** | **migliorata**: il titolo «Gnocchi di patate» avvicina anche il chunk dell'aneddoto |
+| 6 | riso giallo come a Milano | assente (8° con k=10) | assente | assente (6° con k=10) | assente | migliorata solo con k=10: il titolo «Risotto alla milanese» aiuta poco con «come a Milano» |
+| 7 | panettone senza lievito di birra | assente | assente | assente (6° con k=10) | **3** | **migliorata** senza filtri; con `solo_dosi` peggiora, perché il chunk che risponde (604.1, «cresce molto formando in cima un rigonfio») non ha dosi |
+| 8 | brodo in acqua fredda o calda | 1 | 1 | 2 | 2 | **peggiorata**: davanti c'è 4.1 «Sugo di carne — Brodi, gelatina e sughi», che ora porta nel vettore il capitolo con la parola «brodi» |
+| 9 | sogliola nel periodo dell'anno | assente | assente | assente | assente | invariata: «periodo dell'anno» contro «d'inverno»; serve una tecnica diversa (riscrittura della domanda, lezione 8) |
+| 10 | tiramisù (nessuna risposta) | 0,736 | 0,736 | 0,724 | 0,724 | score migliore in calo, ma ancora dentro l'intervallo delle domande con risposta |
+| 11 | paella (nessuna risposta) | 0,701 | 0,701 | 0,711 | 0,711 | come sopra |
+
+Conclusioni:
+- La modifica B è quella che conta: risolve il caso della slide 22 (ricetta 208) e porta la fonte nei primi 5 in 6–7 domande su 9 invece di 4. Il costo è una reindicizzazione completa (circa 2 minuti).
+- Un solo peggioramento (domanda 8, dal 1° al 2° posto): il capitolo nel testo indicizzato rende «brodo» più vicino a tutti i chunk del capitolo «Brodi, gelatina e sughi».
+- Il filtro `solo_dosi` va usato solo quando la domanda chiede proprio una quantità: sulla domanda 7 esclude il passaggio che risponde.
+- Lo score continua a non separare le domande senza risposta (0,711–0,724) da quelle con risposta (0,722–0,791): per l'astensione servono gli strumenti della lezione 8 (istruzioni, reranking, soglie calibrate).
+
+**Riprodurre le tabelle precedenti:** `RAG_TITOLO_NEL_TESTO=false` nel `.env`, poi `python -m rag.ingest` (ricalcola tutti gli embedding) e `python -m rag.valuta` (senza `--filtri` per la partenza, con `--filtri` per la modifica A). `rag.valuta` ricava dall'indice se il titolo è indicizzato e si ferma se l'indice non corrisponde alla configurazione. I numeri possono differire di poco da quelli sopra perché le tabelle di partenza e dopo A sono precedenti alla pulizia dei marcatori.
