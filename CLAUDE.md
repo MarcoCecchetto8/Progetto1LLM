@@ -24,7 +24,7 @@ Progetto del corso «Deep Learning e LLM: costruire chatbot e agenti». La carte
   - test con PostgreSQL vero (facoltativi, saltati altrimenti): impostare `TEST_DATABASE_URL` prima di `python -m pytest`
   - verifica diretta del server: `python -m lab_server.check` (catalogo) e `python -m lab_server.check <tool> chiave=valore`
   - servizio delle note da solo: `python -m notes_service` (documentazione interattiva su `/docs`)
-  - RAG (lezione 7): `docker compose up -d qdrant`, poi `python -m rag.ingest` (rieseguibile, `--ricrea` per cambiare modello), `python -m rag.ricerca "domanda" --capitolo Fritti --k 3`, `python -m rag.valuta --out FILE`
+  - RAG (lezione 7): `docker compose up -d qdrant`, poi `python -m rag.ingest` (rieseguibile, `--ricrea` per cambiare modello), `python -m rag.ricerca "domanda" --capitolo Fritti --k 3` (`--solo-dosi` per i soli passaggi con dosi), `RAG_TITOLO_NEL_TESTO` (titolo e capitolo nel testo indicizzato; cambiarlo richiede di rieseguire l'ingestion), `python -m rag.valuta --out FILE`
   - Docker (step 9): `docker compose up -d --build` (cinque container con `qdrant`, pagina su http://127.0.0.1:8003), `docker compose ps`, `docker compose logs agent`, `docker compose down`; CLI: `docker compose run --rm app`
 
 ## Obiettivo
@@ -43,7 +43,7 @@ Un'applicazione da terminale in Python che conversa con un modello locale e:
 
 ## Confini
 
-- Implementare solo i requisiti concordati. Gli strumenti passano dal server MCP (`lab_server/`); fatti orologio e strumenti base (convertitore, calcolatrice, giorni e scadenze) e catalogo dei linguaggi. Le note passano dal servizio FastAPI `notes_service/` con wrapper scritti a mano; l'agente è un servizio HTTP separato dalla CLI; il back-end delle chat (API e PostgreSQL) è fatto, il front-end web dello step 8 è fatto (`frontend_service/`) e lo step 9 (Docker Compose a quattro container) è fatto; il meteo arriverà con una specifica propria. RAG: la lezione 7 (ingestion e ricerca in `rag/`) è in corso o fatta; la lezione 8 (ricerca come tool MCP dell'agente, citazioni) avrà una specifica propria. Il workflow arriverà nelle lezioni successive: non anticiparlo.
+- Implementare solo i requisiti concordati. Gli strumenti passano dal server MCP (`lab_server/`); fatti orologio e strumenti base (convertitore, calcolatrice, giorni e scadenze) e catalogo dei linguaggi. Le note passano dal servizio FastAPI `notes_service/` con wrapper scritti a mano; l'agente è un servizio HTTP separato dalla CLI; il back-end delle chat (API e PostgreSQL) è fatto, il front-end web dello step 8 è fatto (`frontend_service/`) e lo step 9 (Docker Compose a quattro container) è fatto; il meteo arriverà con una specifica propria. RAG: la lezione 7 (ingestion e ricerca in `rag/`) è fatta; la lezione 8 (ricerca come tool MCP dell'agente, citazioni) avrà una specifica propria. Il workflow arriverà nelle lezioni successive: non anticiparlo.
 - Regole stabili del RAG: l'ingestion è uno script separato, non uno strumento dell'agente; il modello di embedding si legge dalla configurazione (`EMBEDDING_MODEL`), mai nel codice, lo stesso per documenti e domande; Qdrant gira in Docker Compose; corpus e dati scaricati restano fuori da Git (`data/`); i test del RAG non richiedono LM Studio né Qdrant.
 - Nessuna interfaccia grafica oltre al front-end web dello step 8 (HTML, CSS e JavaScript senza framework); niente servizi cloud o framework non concordati.
 - Lavorare solo dentro `Progetto1LLM/`, escludendo `lezione-03/`.

@@ -483,13 +483,15 @@ Ricerca semantica sul ricettario di Pellegrino Artusi (*La scienza in cucina e l
 ```powershell
 python -m rag.ingest                       # ingestion: corpus → chunk → embedding → Qdrant
 python -m rag.ricerca "Come si frigge il pollo?" --capitolo Fritti --k 3
+python -m rag.ricerca "dosi per la crema" --solo-dosi   # solo passaggi con elenco di dosi
 python -m rag.valuta --out docs\valutazioni\prova.md   # tabella sulle domande di config/domande_rag.json
 ```
 
 - **Ingestion** (`rag.ingest`): legge le 790 ricette e le 13 introduzioni di capitolo, le divide in chunk (`CHUNK_SIZE` 1200, `CHUNK_OVERLAP` 200), calcola gli embedding a lotti e li salva con ID stabili. Si può rieseguire: calcola solo gli embedding dei chunk nuovi o cambiati e rimuove quelli che non esistono più; i punti non si duplicano. Esito del 2026-11-30: prima esecuzione 1116 punti in 133 s, seconda 0 embedding calcolati e 1116 punti in 7 s.
 - **Cambio di modello di embedding**: la collezione registra modello, dimensione e prefissi; con valori diversi ingestion e ricerca si fermano. Per cambiarli: `python -m rag.ingest --ricrea` (elimina e ricrea la collezione, ricalcola tutto).
-- **Ricerca** (`rag.ricerca`): `--k` da 1 a 10 (predefinito 5; oltre 10 viene ridotto, con una nota), `--capitolo` uno dei 23 capitoli (maiuscole e accenti non contano; con un nome sbagliato compare l'elenco). Per ogni risultato: rango, score, id del passaggio (`89.1` = ricetta 89, secondo chunk), ricetta, capitolo, posizione nel documento e testo.
-- **Valutazione** (`rag.valuta`): per ogni domanda la posizione della fonte attesa nei primi k e gli score; in fondo trovate/totale, MRR e score medi. `--k`, `--filtri` (usa i filtri indicati nelle domande), `--out FILE`. La tabella riporta in testa la configurazione che l'ha prodotta.
+- **Ricerca** (`rag.ricerca`): `--k` da 1 a 10 (predefinito 5; oltre 10 viene ridotto, con una nota), `--capitolo` uno dei 23 capitoli (maiuscole e accenti non contano; con un nome sbagliato compare l'elenco), `--solo-dosi` solo i passaggi che contengono un elenco di dosi (campo `contiene_dosi` del payload, modifica A: 386 chunk su 1116). Per ogni risultato: rango, score, id del passaggio (`89.1` = ricetta 89, secondo chunk), ricetta, capitolo, posizione nel documento e testo.
+- **Titolo nel testo** (`RAG_TITOLO_NEL_TESTO`, modifica B, predefinito `true`): titolo e capitolo vengono messi davanti al testo da cui si calcola l'embedding (il testo mostrato nei risultati non cambia). Per tornare a `false` (o cambiare il valore) serve rieseguire `python -m rag.ingest`, che ricalcola tutti gli embedding.
+- **Valutazione** (`rag.valuta`): per ogni domanda la posizione della fonte attesa nei primi k e gli score; in fondo trovate/totale, MRR e score medi. `--k`, `--filtri` (usa i filtri indicati nelle domande), `--out FILE`. La tabella riporta in testa la configurazione che l'ha prodotta: il «titolo nel testo» è letto dall'indice, non dalla configurazione (se i due non coincidono la valutazione si ferma), e il k è quello effettivamente usato.
 
 ## Log
 
@@ -932,10 +934,13 @@ Prova dell'utente dal browser, con LM Studio:
 | Il modello risponde senza riga `[strumento]` nel log | il modello non ha chiamato lo strumento: la risposta non è verificata; riformulare la domanda |
 | `Corpus non trovato: data/artusi.txt ...` | il ricettario non è stato copiato: vedi «RAG sul ricettario» |
 | `Qdrant non raggiungibile su ...: controlla docker compose ps e QDRANT_URL.` | Qdrant spento o su un'altra porta: `docker compose up -d qdrant`, `docker compose ps`, controllare `QDRANT_URL` |
-| `Bind for 0.0.0.0:6335 failed: port is already allocated` avviando `qdrant` | un altro programma usa la porta: cambiare la porta in `compose.yaml` e `QDRANT_URL` |
+| `docker compose up -d qdrant` non parte per la porta 6335 | un altro programma usa la porta 6335: cambiare la porta in `compose.yaml` e `QDRANT_URL` |
 | `La collezione ricette non esiste: esegui python -m rag.ingest.` | la ricerca è partita prima dell'ingestion, o il volume `qdrant_data` è stato cancellato (`docker compose down -v`) |
 | `La collezione ricette è stata creata con il modello ...` | `EMBEDDING_MODEL` (o un prefisso) è cambiato dopo l'ingestion: rimettere il valore di prima oppure `python -m rag.ingest --ricrea` |
-| `Modello di embedding '...' non trovato` o LM Studio non raggiungibile durante l'ingestion | LM Studio spento o modello di embedding non disponibile: controllare `GET /v1/models` e `EMBEDDING_MODEL` |
+| `Il modello di embedding «...» non risulta in LM Studio. Modelli disponibili: ...` | `EMBEDDING_MODEL` non corrisponde a un modello di LM Studio: controllare `GET /v1/models` e il `.env` |
+| `LM Studio non raggiungibile o risposta non valida su ...` oppure `LM Studio non raggiungibile o errore negli embedding su ...` | LM Studio spento, server non avviato o indirizzo sbagliato (`LMSTUDIO_BASE_URL`) |
+| `Ingestion interrotta: riesegui python -m rag.ingest; ...` | Ctrl+C durante l'ingestion: riavviarla, i lotti già salvati non vengono ricalcolati |
+| `L'indice non corrisponde alla configurazione attuale (titolo nel testo): riesegui python -m rag.ingest.` | `RAG_TITOLO_NEL_TESTO` è stato cambiato dopo l'ingestion (la valutazione lo legge dall'indice): rimettere il valore di prima oppure rieseguire `python -m rag.ingest` |
 | `Capitolo sconosciuto: '...'. Valori validi: ...` | il nome del capitolo non è tra i 23: copiarne uno dall'elenco |
 | Risultati della ricerca plausibili ma sbagliati | lo score non è una misura di correttezza: leggere il testo dei passaggi (vedi `docs/retrieval.md`) |
 | Il container non raggiunge LM Studio | controllare che il server sia attivo sull'host; se serve, attivare in LM Studio l'opzione per servire sulla rete locale e riprovare |
