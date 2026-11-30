@@ -11,7 +11,7 @@ class RagSettings:
     base_url: str
     timeout: float
     embedding_model: str
-    qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_url: str = "http://127.0.0.1:6335"
     collection: str = "ricette"
     corpus_file: str = "data/artusi.txt"
     chunk_size: int = 1200
@@ -56,7 +56,7 @@ def load_rag_settings(env: Mapping[str, str]) -> RagSettings:
     if timeout <= 0:
         raise ConfigError(f"LMSTUDIO_TIMEOUT non valida: {timeout} (deve essere maggiore di 0).")
 
-    qdrant_url = _get(env, "QDRANT_URL", "http://127.0.0.1:6333").rstrip("/")
+    qdrant_url = _get(env, "QDRANT_URL", "http://127.0.0.1:6335").rstrip("/")
     collection = _get(env, "RAG_COLLECTION", "ricette")
     corpus_file = _get(env, "CORPUS_FILE", "data/artusi.txt")
 

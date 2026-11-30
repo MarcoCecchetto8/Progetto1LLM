@@ -12,7 +12,7 @@ def test_rag_defaults():
         base_url="http://localhost:1234/v1",
         timeout=120.0,
         embedding_model="text-embedding-nomic-embed-text-v1.5",
-        qdrant_url="http://127.0.0.1:6333",
+        qdrant_url="http://127.0.0.1:6335",
         collection="ricette",
         corpus_file="data/artusi.txt",
         chunk_size=1200,

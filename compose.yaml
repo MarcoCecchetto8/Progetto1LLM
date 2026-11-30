@@ -1,11 +1,11 @@
 # Step 9 e lezione 7: cinque servizi (db, agent, backend, frontend, qdrant). LM Studio resta sull'host.
 # La CLI (app) parte solo con: docker compose run --rm app
 services:
-  # Lezione 7: database vettoriale del RAG, API e dashboard su 6333
+  # Lezione 7: database vettoriale del RAG, API e dashboard su 127.0.0.1:6335 (6333 sull'host è spesso già occupata)
   qdrant:
     image: qdrant/qdrant:v1.17.1
     ports:
-      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6335:6333"
     volumes:
       - qdrant_data:/qdrant/storage
   db:
