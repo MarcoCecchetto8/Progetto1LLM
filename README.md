@@ -493,6 +493,24 @@ python -m rag.valuta --out docs\valutazioni\prova.md   # tabella sulle domande d
 - **Titolo nel testo** (`RAG_TITOLO_NEL_TESTO`, modifica B, predefinito `true`): titolo e capitolo vengono messi davanti al testo da cui si calcola l'embedding (il testo mostrato nei risultati non cambia). Per tornare a `false` (o cambiare il valore) serve rieseguire `python -m rag.ingest`, che ricalcola tutti gli embedding.
 - **Valutazione** (`rag.valuta`): per ogni domanda la posizione della fonte attesa nei primi k e gli score; in fondo trovate/totale, MRR e score medi. `--k`, `--filtri` (usa i filtri indicati nelle domande), `--out FILE`. La tabella riporta in testa la configurazione che l'ha prodotta: il «titolo nel testo» è letto dall'indice, non dalla configurazione (se i due non coincidono la valutazione si ferma), e il k è quello effettivamente usato.
 
+## Ricerca come strumento dell'agente (lezione 8)
+
+La ricerca sul ricettario è anche uno **strumento dell'agente**: il server MCP `rag_server/` (FastMCP, stdio, avviato dall'agente accanto a `lab_server`) espone `search_documents(query, top_k=3, capitolo=None)` e la resource `ricettario://capitoli`. Il modello decide se cercare; la risposta cita i passaggi con il loro id tra parentesi quadre (`[89.0]` = ricetta 89, primo chunk) e il programma controlla le citazioni a fine turno. Dettagli, tracce e limiti in `docs/rag-agente.md`.
+
+Servono la collezione della lezione 7 (`python -m rag.ingest`), Qdrant (`docker compose up -d qdrant`) e il modello di embedding in LM Studio. All'avvio dell'agente compare `[mcp] ricerca: search_documents`.
+
+```powershell
+python -m rag_server.check                       # catalogo: tool con lo schema e resource
+python -m rag_server.check search_documents query="Quanta farina serve per 400 grammi di patate negli gnocchi?"
+```
+
+- **Tool**: `top_k` da 1 a 5 (oltre viene ridotto, con una nota), testo di ogni passaggio al massimo 1000 caratteri, `capitolo` uno dei 23 capitoli. Gli errori (query vuota, capitolo sconosciuto, collezione assente, Qdrant o LM Studio spenti) tornano al modello come errori del tool, senza traceback; l'agente parte anche con Qdrant spento.
+- **Citazioni**: nel log una riga `[citazioni] verificate X, sconosciute Y, ricerche Z`; se la risposta cita un id che non viene dai passaggi ricevuti nel turno, sotto la risposta compare `⚠ Attenzione: la citazione [...] non viene dai passaggi trovati nel ricettario.`. Una risposta senza citazioni (per esempio un'astensione) non dà avvisi.
+- **Router**: cucina e ricettario sono in ambito (`config/ambito.txt`), anche per piatti che nel libro non ci sono: è l'agente a dire che non li trova.
+- **Log**: con `LOG_LEVEL=DEBUG` ogni chiamata lascia anche la riga `[ricerca] query=«…» top_k=… capitolo=… → N passaggi: …` del server.
+- **Docker**: l'agente raggiunge Qdrant come `http://qdrant:6333` (impostato in `compose.yaml`).
+- **Prova reale del 2026-11-30**: router 0 errori su 38; gnocchi → `[89.0]` verificata; Tokyo → solo l'orologio; machine learning → nessuno strumento; tiramisù → ricerca, «non ho trovato» e nessuna citazione; in Docker pollo alla cacciatora → ricetta 208 e risposta giusta. Limiti: con la paella il modello ha aggiunto informazioni sue senza citarle; in Docker ha scritto «(ID 208.0)» invece di `[208.0]`, quindi la citazione non è stata riconosciuta.
+
 ## Log
 
 I log vanno su stderr e li scrive l'agente (insieme a server MCP e servizio delle note), non la CLI. Dove si vedono dipende da come si avvia:
@@ -943,4 +961,7 @@ Prova dell'utente dal browser, con LM Studio:
 | `L'indice non corrisponde alla configurazione attuale (titolo nel testo): riesegui python -m rag.ingest.` | `RAG_TITOLO_NEL_TESTO` è stato cambiato dopo l'ingestion (la valutazione lo legge dall'indice): rimettere il valore di prima oppure rieseguire `python -m rag.ingest` |
 | `Capitolo sconosciuto: '...'. Valori validi: ...` | il nome del capitolo non è tra i 23: copiarne uno dall'elenco |
 | Risultati della ricerca plausibili ma sbagliati | lo score non è una misura di correttezza: leggere il testo dei passaggi (vedi `docs/retrieval.md`) |
+| `La collezione ricette non esiste: va eseguita l'ingestion ...` come risposta dell'agente | il tool di ricerca non trova la collezione: `python -m rag.ingest` |
+| `Il server della ricerca non risponde.` in `/stato`, o `Impossibile avviare il server degli strumenti (... -m rag_server)` all'avvio | il server di ricerca si è fermato o non parte: controllare `python -m rag_server.check` e riavviare l'agente |
+| `⚠ Attenzione: la citazione [...] non viene dai passaggi trovati nel ricettario.` | il modello ha citato un id che la ricerca del turno non ha restituito: l'informazione va verificata nel ricettario |
 | Il container non raggiunge LM Studio | controllare che il server sia attivo sull'host; se serve, attivare in LM Studio l'opzione per servire sulla rete locale e riprovare |
