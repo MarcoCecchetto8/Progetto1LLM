@@ -11,3 +11,7 @@ uvicorn==0.54.0
 httpx==0.28.1
 # Driver PostgreSQL sincrono, ruote binarie senza compilazione
 psycopg[binary]==3.3.9
+# Client degli embedding (API compatibile con OpenAI di LM Studio), lezione 7
+openai==3.38.0
+# Client del database vettoriale Qdrant, lezione 7
+qdrant-client==1.17.1
