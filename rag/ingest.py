@@ -166,6 +166,22 @@ def run_ingest(
     )
 
 
+def build_services(settings: RagSettings) -> tuple[LMStudioEmbedder, ChunkIndex]:
+    check_embedding_model(settings.base_url, settings.embedding_model, settings.timeout)
+    embedder = LMStudioEmbedder(
+        settings.base_url,
+        settings.embedding_model,
+        settings.timeout,
+        settings.embedding_batch,
+    )
+    index = ChunkIndex(
+        QdrantClient(url=settings.qdrant_url, check_compatibility=False),
+        settings.collection,
+        url=settings.qdrant_url,
+    )
+    return embedder, index
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -197,20 +213,7 @@ def main(argv: list[str] | None = None) -> int:
             f"Chunk: {len(chunks)} (dimensione {settings.chunk_size}, "
             f"overlap {settings.chunk_overlap})"
         )
-        check_embedding_model(
-            settings.base_url, settings.embedding_model, settings.timeout
-        )
-        embedder = LMStudioEmbedder(
-            settings.base_url,
-            settings.embedding_model,
-            settings.timeout,
-            settings.embedding_batch,
-        )
-        index = ChunkIndex(
-            QdrantClient(url=settings.qdrant_url, check_compatibility=False),
-            settings.collection,
-            url=settings.qdrant_url,
-        )
+        embedder, index = build_services(settings)
         r = run_ingest(chunks, embedder, index, settings, recreate=args.ricrea)
     except (
         ConfigError,
