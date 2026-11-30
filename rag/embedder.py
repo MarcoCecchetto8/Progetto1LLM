@@ -1,0 +1,58 @@
+"""Embedding dei testi con LM Studio (API compatibile OpenAI), a lotti."""
+
+import openai
+
+from assistant.llm import LMStudioUnavailable, list_models
+from rag.chunking import Chunk
+
+
+class EmbeddingError(Exception):
+    """Errore previsto negli embedding (LM Studio, modello, risposta incoerente)."""
+
+
+class LMStudioEmbedder:
+    def __init__(self, base_url: str, model: str, timeout: float, batch_size: int, client=None):
+        self.base_url = base_url
+        self.model = model
+        self.batch_size = batch_size
+        self.client = client or openai.OpenAI(base_url=base_url, api_key="lm-studio", timeout=timeout)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        vettori: list[list[float]] = []
+        for i in range(0, len(texts), self.batch_size):
+            lotto = texts[i:i + self.batch_size]
+            try:
+                risposta = self.client.embeddings.create(model=self.model, input=lotto)
+            except (openai.APIError, openai.APIConnectionError) as errore:
+                raise EmbeddingError(
+                    f"LM Studio non raggiungibile o errore negli embedding su {self.base_url}: {errore}"
+                ) from errore
+            nuovi = [list(item.embedding) for item in risposta.data]
+            if len(nuovi) != len(lotto):
+                raise EmbeddingError(
+                    f"LM Studio ha restituito {len(nuovi)} vettori per {len(lotto)} testi."
+                )
+            vettori.extend(nuovi)
+        if len({len(v) for v in vettori}) > 1:
+            raise EmbeddingError("LM Studio ha restituito vettori di dimensioni diverse.")
+        return vettori
+
+
+def check_embedding_model(base_url: str, model: str, timeout: float, list_models=list_models) -> None:
+    try:
+        disponibili = list_models(base_url, timeout)
+    except LMStudioUnavailable as errore:
+        raise EmbeddingError(str(errore)) from errore
+    if model not in disponibili:
+        elenco = ", ".join(disponibili) or "nessuno"
+        raise EmbeddingError(
+            f"Il modello di embedding «{model}» non risulta in LM Studio. Modelli disponibili: {elenco}."
+        )
+
+
+def document_text(chunk: Chunk, prefix: str) -> str:
+    return prefix + chunk.testo
+
+
+def query_text(question: str, prefix: str) -> str:
+    return prefix + question.strip()
