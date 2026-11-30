@@ -33,6 +33,9 @@ def make_factory(
 
 
 def main() -> None:
+    # Lo stderr è quello dell'agente: in UTF-8 come i suoi log (con cp1252 «» e → diventerebbero illeggibili)
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
     debug = os.environ.get("LOG_LEVEL", "").strip().upper() == "DEBUG"
     # Con stdio lo stdout è riservato al protocollo: i log vanno su stderr
     logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING, stream=sys.stderr,

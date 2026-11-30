@@ -9,6 +9,7 @@ import json
 import os
 import sys
 
+from dotenv import load_dotenv
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
@@ -51,6 +52,8 @@ async def check(argv: list[str]) -> int:
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
+    # Il server di ricerca legge EMBEDDING_MODEL, QDRANT_URL ecc. dall'ambiente: senza .env la chiamata fallisce
+    load_dotenv()
     return asyncio.run(check(sys.argv[1:]))
 
 
