@@ -88,14 +88,14 @@ L'assistente avvia l'agente (porta 8001), che a sua volta avvia il server MCP e 
 
 ## Avvio con Docker
 
-Quattro container, uno per componente (step 9): `frontend`, `backend`, `agent` e `db` (PostgreSQL con l'immagine ufficiale). LM Studio resta sull'host: l'agente lo raggiunge tramite `host.docker.internal`. Prima di avviare: LM Studio acceso con il modello caricato, `.env` con le variabili di `.env.example` (comprese le `POSTGRES_*`), servizi locali spenti (vogliono le stesse porte).
+Quattro container, uno per componente (step 9): `frontend`, `backend`, `agent` e `db` (PostgreSQL con l'immagine ufficiale). Dalla lezione 7 c'è un quinto servizio, `qdrant` (database vettoriale del RAG, vedi «RAG sul ricettario»), avviato anch'esso da `docker compose up`. LM Studio resta sull'host: l'agente lo raggiunge tramite `host.docker.internal`. Prima di avviare: LM Studio acceso con il modello caricato, `.env` con le variabili di `.env.example` (comprese le `POSTGRES_*`), servizi locali spenti (vogliono le stesse porte).
 
 ```powershell
 docker compose up -d --build
 docker compose ps
 ```
 
-Poi la pagina è su http://127.0.0.1:8003. `docker compose ps` mostra i quattro servizi in esecuzione:
+Poi la pagina è su http://127.0.0.1:8003. `docker compose ps` mostra i servizi in esecuzione:
 
 | Servizio | Dockerfile | Porta sull'host | Che cosa fa |
 |---|---|---|---|
@@ -103,6 +103,7 @@ Poi la pagina è su http://127.0.0.1:8003. `docker compose ps` mostra i quattro 
 | `backend` | `backend_service/Dockerfile` | `127.0.0.1:8002` | API delle chat; parte solo quando `db` è pronto (healthcheck); riceve dal `.env` solo l'indirizzo del database, composto da Compose con le `POSTGRES_*` |
 | `agent` | `agent_service/Dockerfile` | **nessuna** (non esposto) | grafo, server MCP (stdio) e servizio delle note, avviati dentro il container; lo raggiungono solo `backend` e `app` all'indirizzo `http://agent:8001` |
 | `db` | immagine `postgres:18.6-alpine` | `127.0.0.1:5433` | chat e messaggi, nel volume `pgdata` |
+| `qdrant` | immagine `qdrant/qdrant:v1.17.1` | `127.0.0.1:6335` (nel container 6333) | collezione `ricette` del RAG, nel volume `qdrant_data`; dashboard su http://127.0.0.1:6335/dashboard |
 
 - Le porte sono pubblicate solo su `127.0.0.1`: non sono raggiungibili da altri computer della rete.
 - Le chat restano nel volume `pgdata` anche dopo `docker compose down` e `docker compose up -d`; `docker compose down -v` cancella anche il volume, e con lui tutte le chat.
@@ -463,6 +464,32 @@ Oltre a tool e resource, il server MCP espone due **prompt**: modelli di richies
 - **Comando sconosciuto**: un testo che inizia con `/` e non è `/prompts` né `/prompt` (per esempio `/promt`) dà `Comando sconosciuto: /promt. Comandi: help, clear, /prompts, /prompt.` e non va al modello.
 - **Server caduto**: `Il server degli strumenti non risponde: esci e riavvia l'assistente.`, come durante un turno.
 - **Log** (scritto dall'agente: vedi «Log»): prima del turno una riga `INFO` `[prompt] <nome> <argomenti in JSON> → <testo del primo messaggio>`; con più messaggi, uno per ciascuno a `DEBUG`. Con `LOG_LEVEL=DEBUG` la richiesta `prompts/get` (`GetPromptRequest`) compare nei log MCP, distinta da `tools/call` e `resources/read` (verificato nella prova reale).
+
+## RAG sul ricettario (lezione 7)
+
+Ricerca semantica sul ricettario di Pellegrino Artusi (*La scienza in cucina e l'arte di mangiar bene*, Project Gutenberg n. 59047), senza modello generativo: un indice vettoriale in Qdrant e una ricerca che restituisce i passaggi con la loro fonte. Codice in `rag/`, scelte e risultati in `docs/retrieval.md`, spec `docs/superpowers/specs/2026-11-30-rag-ingestion-design.md`.
+
+**Preparazione** (una volta):
+
+1. Scaricare il testo (https://www.gutenberg.org/ebooks/59047.txt.utf-8) e copiarlo in `data/artusi.txt` (la cartella `data/` è esclusa da Git):
+   ```powershell
+   Copy-Item "$env:USERPROFILE\Downloads\Ricettario.txt" data\artusi.txt
+   ```
+2. In LM Studio: il modello di embedding `text-embedding-nomic-embed-text-v1.5` (si carica da solo alla prima richiesta). Nel `.env` le variabili della sezione RAG di `.env.example` (`EMBEDDING_MODEL` è obbligatoria).
+3. Avviare Qdrant: `docker compose up -d qdrant` (host `127.0.0.1:6335`: la 6333 è spesso occupata da altri Qdrant; `QDRANT_URL` per cambiarla).
+
+**Comandi** (dalla radice, venv attivo):
+
+```powershell
+python -m rag.ingest                       # ingestion: corpus → chunk → embedding → Qdrant
+python -m rag.ricerca "Come si frigge il pollo?" --capitolo Fritti --k 3
+python -m rag.valuta --out docs\valutazioni\prova.md   # tabella sulle domande di config/domande_rag.json
+```
+
+- **Ingestion** (`rag.ingest`): legge le 790 ricette e le 13 introduzioni di capitolo, le divide in chunk (`CHUNK_SIZE` 1200, `CHUNK_OVERLAP` 200), calcola gli embedding a lotti e li salva con ID stabili. Si può rieseguire: calcola solo gli embedding dei chunk nuovi o cambiati e rimuove quelli che non esistono più; i punti non si duplicano. Esito del 2026-11-30: prima esecuzione 1116 punti in 133 s, seconda 0 embedding calcolati e 1116 punti in 7 s.
+- **Cambio di modello di embedding**: la collezione registra modello, dimensione e prefissi; con valori diversi ingestion e ricerca si fermano. Per cambiarli: `python -m rag.ingest --ricrea` (elimina e ricrea la collezione, ricalcola tutto).
+- **Ricerca** (`rag.ricerca`): `--k` da 1 a 10 (predefinito 5; oltre 10 viene ridotto, con una nota), `--capitolo` uno dei 23 capitoli (maiuscole e accenti non contano; con un nome sbagliato compare l'elenco). Per ogni risultato: rango, score, id del passaggio (`89.1` = ricetta 89, secondo chunk), ricetta, capitolo, posizione nel documento e testo.
+- **Valutazione** (`rag.valuta`): per ogni domanda la posizione della fonte attesa nei primi k e gli score; in fondo trovate/totale, MRR e score medi. `--k`, `--filtri` (usa i filtri indicati nelle domande), `--out FILE`. La tabella riporta in testa la configurazione che l'ha prodotta.
 
 ## Log
 
@@ -903,4 +930,12 @@ Prova dell'utente dal browser, con LM Studio:
 | Domande in ambito rifiutate dal router | il modello classifica male: aggiungere esempi di quel tipo in `config/ambito.txt` e riavviare |
 | Il ragionamento non compare | il modello non invia `reasoning_content` oppure `SHOW_REASONING=false` nel `.env` |
 | Il modello risponde senza riga `[strumento]` nel log | il modello non ha chiamato lo strumento: la risposta non è verificata; riformulare la domanda |
+| `Corpus non trovato: data/artusi.txt ...` | il ricettario non è stato copiato: vedi «RAG sul ricettario» |
+| `Qdrant non raggiungibile su ...: controlla docker compose ps e QDRANT_URL.` | Qdrant spento o su un'altra porta: `docker compose up -d qdrant`, `docker compose ps`, controllare `QDRANT_URL` |
+| `Bind for 0.0.0.0:6335 failed: port is already allocated` avviando `qdrant` | un altro programma usa la porta: cambiare la porta in `compose.yaml` e `QDRANT_URL` |
+| `La collezione ricette non esiste: esegui python -m rag.ingest.` | la ricerca è partita prima dell'ingestion, o il volume `qdrant_data` è stato cancellato (`docker compose down -v`) |
+| `La collezione ricette è stata creata con il modello ...` | `EMBEDDING_MODEL` (o un prefisso) è cambiato dopo l'ingestion: rimettere il valore di prima oppure `python -m rag.ingest --ricrea` |
+| `Modello di embedding '...' non trovato` o LM Studio non raggiungibile durante l'ingestion | LM Studio spento o modello di embedding non disponibile: controllare `GET /v1/models` e `EMBEDDING_MODEL` |
+| `Capitolo sconosciuto: '...'. Valori validi: ...` | il nome del capitolo non è tra i 23: copiarne uno dall'elenco |
+| Risultati della ricerca plausibili ma sbagliati | lo score non è una misura di correttezza: leggere il testo dei passaggi (vedi `docs/retrieval.md`) |
 | Il container non raggiunge LM Studio | controllare che il server sia attivo sull'host; se serve, attivare in LM Studio l'opzione per servire sulla rete locale e riprovare |
