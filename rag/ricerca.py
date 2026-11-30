@@ -12,7 +12,7 @@ from rag.config import load_rag_settings
 from rag.corpus import normalize_chapter
 from rag.embedder import EmbeddingError, query_text
 from rag.index import ChunkIndex, CollectionMissing, QdrantUnavailable
-from rag.ingest import CollectionMismatch, build_services, check_meta
+from rag.servizi import CollectionMismatch, build_services, check_meta
 
 MAX_TOP_K = 10
 DEFAULT_TOP_K = 5

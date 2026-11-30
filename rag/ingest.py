@@ -8,51 +8,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-from qdrant_client import QdrantClient
 
 from assistant.config import ConfigError
 from rag.chunking import Chunk, chunk_corpus
 from rag.config import RagSettings, load_rag_settings
 from rag.corpus import FONTE, CorpusError, load_corpus
-from rag.embedder import (
-    EmbeddingError,
-    LMStudioEmbedder,
-    check_embedding_model,
-    document_text,
-)
+from rag.embedder import EmbeddingError, document_text
 from rag.index import ChunkIndex, CollectionMeta, QdrantUnavailable, point_id
+from rag.servizi import CollectionMismatch, build_services, check_meta
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class CollectionMismatch(Exception):
-    pass
-
-
-def check_meta(
-    found: dict, expected_model: str, prefix_doc: str, prefix_query: str, collection: str
-) -> None:
-    if not found.get("modello_embedding"):
-        raise CollectionMismatch(
-            f"La collezione {collection} non ha i metadati del modello: "
-            "riesegui l'ingestion con --ricrea"
-        )
-    if found.get("modello_embedding") != expected_model:
-        raise CollectionMismatch(
-            f"La collezione {collection} è stata creata con il modello "
-            f"{found.get('modello_embedding')}: per cambiare modello "
-            "riesegui l'ingestion con --ricrea"
-        )
-    if (
-        found.get("prefisso_documento") != prefix_doc
-        or found.get("prefisso_domanda") != prefix_query
-    ):
-        raise CollectionMismatch(
-            f"La collezione {collection} è stata creata con i prefissi "
-            f"documento '{found.get('prefisso_documento')}' e domanda "
-            f"'{found.get('prefisso_domanda')}', ma quelli attuali sono "
-            f"'{prefix_doc}' e '{prefix_query}': riesegui l'ingestion con --ricrea"
-        )
 
 
 def impronta(model: str, text: str) -> str:
@@ -174,22 +139,6 @@ def run_ingest(
         aggiornati=len(da_calcolare) - nuovi + len(da_aggiornare),
         rimossi=len(in_eccesso),
     )
-
-
-def build_services(settings: RagSettings) -> tuple[LMStudioEmbedder, ChunkIndex]:
-    check_embedding_model(settings.base_url, settings.embedding_model, settings.timeout)
-    embedder = LMStudioEmbedder(
-        settings.base_url,
-        settings.embedding_model,
-        settings.timeout,
-        settings.embedding_batch,
-    )
-    index = ChunkIndex(
-        QdrantClient(url=settings.qdrant_url, check_compatibility=False),
-        settings.collection,
-        url=settings.qdrant_url,
-    )
-    return embedder, index
 
 
 def main(argv: list[str] | None = None) -> int:

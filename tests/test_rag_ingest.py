@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from qdrant_client import QdrantClient
 
-from rag import ingest
+from rag import ingest, servizi
 from rag.chunking import chunk_corpus
 from rag.config import RagSettings
 from rag.corpus import FONTE, parse_corpus
@@ -209,7 +209,7 @@ def test_main_corpus_mancante(ambiente, monkeypatch, tmp_path, capsys):
 
 def test_main_qdrant_irraggiungibile(ambiente, monkeypatch, docs, capsys):
     monkeypatch.setattr(ingest, "load_corpus", lambda path: docs)
-    monkeypatch.setattr(ingest, "check_embedding_model", lambda *a, **k: None)
+    monkeypatch.setattr(servizi, "check_embedding_model", lambda *a, **k: None)
     monkeypatch.setenv("QDRANT_URL", "http://127.0.0.1:1")
     assert ingest.main([]) == 1
     captured = capsys.readouterr()

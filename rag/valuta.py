@@ -16,7 +16,8 @@ from rag.config import load_rag_settings
 from rag.corpus import Document
 from rag.embedder import EmbeddingError, document_text
 from rag.index import CollectionMissing, QdrantUnavailable
-from rag.ingest import CollectionMismatch, build_services, impronta
+from rag.ingest import impronta
+from rag.servizi import CollectionMismatch, build_services
 from rag.ricerca import DEFAULT_TOP_K, MAX_TOP_K, Ricercatore, SearchError
 
 DOMANDE_PREDEFINITE = Path(__file__).resolve().parent.parent / "config" / "domande_rag.json"
