@@ -55,6 +55,8 @@ def test_prima_ingestion(chunks, idx):
     assert len(chunks) > 4
     assert r.chunk == r.calcolati == r.dopo == len(chunks)
     assert r.prima == 0 and r.rimossi == 0 and r.riusati == 0
+    assert r.aggiunti == len(chunks) and r.aggiornati == 0
+    assert r.prima + r.aggiunti - r.rimossi == r.dopo
     meta = idx.meta()
     assert meta["modello_embedding"] == "finto-embed"
     assert meta["dimensione"] == 64
@@ -66,6 +68,7 @@ def test_seconda_ingestion_identica(chunks, idx):
     r = run_ingest(chunks, emb, idx, SETTINGS)
     assert r.calcolati == 0 and r.riusati == len(chunks)
     assert r.prima == r.dopo == len(chunks)
+    assert r.prima + r.aggiunti - r.rimossi == r.dopo
     assert r.aggiornati == 0 and r.aggiunti == 0
     assert emb.calls == []
 
@@ -104,6 +107,7 @@ def test_punti_in_eccesso_rimossi(docs, idx):
     r = run_ingest(grandi, FakeEmbedder(), idx, SETTINGS)
     assert r.rimossi > 0
     assert r.dopo == len(grandi) == idx.count()
+    assert r.prima + r.aggiunti - r.rimossi == r.dopo
 
 
 def test_payload_cambiato_senza_nuovo_embedding(chunks, idx):
@@ -116,6 +120,17 @@ def test_payload_cambiato_senza_nuovo_embedding(chunks, idx):
     assert idx.payloads()[pid]["titolo"] == chunks[0].documento.titolo
 
 
+def test_testo_cambiato_conta_aggiornati(chunks, idx, monkeypatch):
+    run_ingest(chunks, FakeEmbedder(), idx, SETTINGS)
+    originale = ingest.indexed_text
+    monkeypatch.setattr(ingest, "indexed_text", lambda c, s: "X " + originale(c, s))
+    r = run_ingest(chunks, FakeEmbedder(), idx, SETTINGS)
+    assert r.calcolati == len(chunks)
+    assert r.aggiunti == 0 and r.aggiornati == len(chunks)
+    assert r.prima == r.dopo
+    assert r.prima + r.aggiunti - r.rimossi == r.dopo
+
+
 class Altro(FakeEmbedder):
     model = "altro"
 
@@ -123,8 +138,12 @@ class Altro(FakeEmbedder):
 def test_modello_diverso_bloccato(chunks, idx):
     run_ingest(chunks, Altro(), idx, SETTINGS)
     emb = FakeEmbedder()
-    with pytest.raises(CollectionMismatch, match="--ricrea"):
+    with pytest.raises(CollectionMismatch) as exc:
         run_ingest(chunks, emb, idx, SETTINGS)
+    assert str(exc.value) == (
+        "La collezione ricette è stata creata con il modello altro: "
+        "per cambiare modello riesegui l'ingestion con --ricrea"
+    )
     assert emb.calls == []
     r = run_ingest(chunks, emb, idx, SETTINGS, recreate=True)
     assert r.calcolati == len(chunks)
@@ -135,8 +154,11 @@ def test_prefisso_diverso_bloccato(chunks, idx):
     run_ingest(chunks, FakeEmbedder(), idx, SETTINGS)
     altri = dataclasses.replace(SETTINGS, prefix_documento="doc: ")
     emb = FakeEmbedder()
-    with pytest.raises(CollectionMismatch, match="--ricrea"):
+    with pytest.raises(CollectionMismatch) as exc:
         run_ingest(chunks, emb, idx, altri)
+    msg = str(exc.value)
+    assert "search_document: " in msg and "doc: " in msg
+    assert "modello" not in msg and msg.endswith("riesegui l'ingestion con --ricrea")
     assert emb.calls == []
     run_ingest(chunks, emb, idx, altri, recreate=True)
     assert idx.meta()["prefisso_documento"] == "doc: "
@@ -157,6 +179,7 @@ def test_ingest_dopo_interruzione(chunks, idx):
     assert r.calcolati == len(chunks) - 4
     assert r.dopo == len(chunks) == idx.count()
     assert r.prima == 4
+    assert r.prima + r.aggiunti - r.rimossi == r.dopo
 
 
 def test_testo_inviato_con_prefisso(chunks, idx):

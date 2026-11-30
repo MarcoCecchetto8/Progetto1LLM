@@ -32,16 +32,21 @@ class CollectionMismatch(Exception):
 def check_meta(
     found: dict, expected_model: str, prefix_doc: str, prefix_query: str, collection: str
 ) -> None:
+    if found.get("modello_embedding") != expected_model:
+        raise CollectionMismatch(
+            f"La collezione {collection} è stata creata con il modello "
+            f"{found.get('modello_embedding')}: per cambiare modello "
+            "riesegui l'ingestion con --ricrea"
+        )
     if (
-        found.get("modello_embedding") != expected_model
-        or found.get("prefisso_documento") != prefix_doc
+        found.get("prefisso_documento") != prefix_doc
         or found.get("prefisso_domanda") != prefix_query
     ):
         raise CollectionMismatch(
-            f"La collezione {collection} è stata creata con il modello "
-            f"{found.get('modello_embedding')} e prefissi diversi da quelli attuali "
-            f"(modello {expected_model}): per cambiare modello o prefissi "
-            "riesegui l'ingestion con --ricrea."
+            f"La collezione {collection} è stata creata con i prefissi "
+            f"documento '{found.get('prefisso_documento')}' e domanda "
+            f"'{found.get('prefisso_domanda')}', ma quelli attuali sono "
+            f"'{prefix_doc}' e '{prefix_query}': riesegui l'ingestion con --ricrea"
         )
 
 
@@ -148,14 +153,15 @@ def run_ingest(
     in_eccesso = [pid for pid in esistenti if pid not in prodotti]
     index.delete(in_eccesso)
     dopo = index.count() if found is not None else 0
+    nuovi = sum(pid not in esistenti for pid, _, _ in da_calcolare)
     return IngestReport(
         chunk=len(chunks),
         calcolati=len(da_calcolare),
         riusati=riusati,
         prima=prima,
         dopo=dopo,
-        aggiunti=len(da_calcolare),
-        aggiornati=len(da_aggiornare),
+        aggiunti=nuovi,
+        aggiornati=len(da_calcolare) - nuovi + len(da_aggiornare),
         rimossi=len(in_eccesso),
     )
 
