@@ -18,7 +18,7 @@
 - Nome del modello di embedding solo da `EMBEDDING_MODEL` (mai nel codice).
 - Test senza LM Studio né Qdrant: embedder finto e `QdrantClient(":memory:")`.
 - Ogni `main` forza UTF-8 su stdout/stderr come `assistant/__main__.py` (`stream.reconfigure(encoding="utf-8")`) e chiama `load_dotenv()`.
-- `CHUNK_SIZE` 1200, `CHUNK_OVERLAP` 200, `EMBEDDING_BATCH` 32, `MAX_TOP_K = 10`, k predefinito 5, collezione `ricette`, `QDRANT_URL` `http://127.0.0.1:6333`, `CORPUS_FILE` `data/artusi.txt`, prefissi `search_document: ` e `search_query: `.
+- `CHUNK_SIZE` 1200, `CHUNK_OVERLAP` 200, `EMBEDDING_BATCH` 32, `MAX_TOP_K = 10`, k predefinito 5, collezione `ricette`, `QDRANT_URL` `http://127.0.0.1:6335`, `CORPUS_FILE` `data/artusi.txt`, prefissi `search_document: ` e `search_query: `.
 - Fonte: `Pellegrino Artusi, La scienza in cucina e l'arte di mangiar bene (1891), Project Gutenberg n. 59047`.
 - Suite: `python -m pytest` dalla radice con il venv; controllare l'exit code. Spegnere i servizi locali (8000–8003) prima della suite completa.
 
@@ -40,7 +40,7 @@
 
 **Interfaces:**
 - Produces:
-  - `rag.config.RagSettings` (frozen dataclass): `base_url: str`, `timeout: float`, `embedding_model: str`, `qdrant_url: str = "http://127.0.0.1:6333"`, `collection: str = "ricette"`, `corpus_file: str = "data/artusi.txt"`, `chunk_size: int = 1200`, `chunk_overlap: int = 200`, `embedding_batch: int = 32`, `prefix_documento: str = "search_document: "`, `prefix_domanda: str = "search_query: "`, `titolo_nel_testo: bool = False`.
+  - `rag.config.RagSettings` (frozen dataclass): `base_url: str`, `timeout: float`, `embedding_model: str`, `qdrant_url: str = "http://127.0.0.1:6335"`, `collection: str = "ricette"`, `corpus_file: str = "data/artusi.txt"`, `chunk_size: int = 1200`, `chunk_overlap: int = 200`, `embedding_batch: int = 32`, `prefix_documento: str = "search_document: "`, `prefix_domanda: str = "search_query: "`, `titolo_nel_testo: bool = False`.
   - `rag.config.load_rag_settings(env: Mapping[str, str]) -> RagSettings`; solleva `assistant.config.ConfigError` (riusata) con il nome della variabile nel messaggio.
 
 - [ ] **Step 1: Test che falliscono** in `tests/test_rag_config.py`:
@@ -52,7 +52,7 @@
 - [ ] **Step 2:** `python -m pytest tests/test_rag_config.py -v` → FAIL (modulo mancante).
 - [ ] **Step 3: Implementare `rag/config.py`** nello stile di `assistant/config.py` (helper locali, non importare le funzioni private di quel modulo). `LMSTUDIO_TIMEOUT` letto con lo stesso default 120.
 - [ ] **Step 4:** stesso comando → PASS.
-- [ ] **Step 5: Dipendenze e Compose.** `requirements.txt`: `openai==3.38.0`, `qdrant-client==1.17.1`; `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` (o `pip install` dei due pacchetti). `compose.yaml`: servizio `qdrant` con `image: qdrant/qdrant:v1.17.1`, `ports: ["127.0.0.1:6333:6333"]`, `volumes: [qdrant_data:/qdrant/storage]`, commento «Lezione 7: database vettoriale del RAG, API e dashboard su 6333»; `qdrant_data:` sotto `volumes`. Aggiornare il commento in testa al file (cinque servizi). `.env.example`: tutte le variabili della spec sez. 14 con commento, `EMBEDDING_MODEL=text-embedding-nomic-embed-text-v1.5`, prefissi tra virgolette doppie (`EMBEDDING_PREFIX_DOCUMENTO="search_document: "`) perché lo spazio finale conta, `RAG_TITOLO_NEL_TESTO=false`.
+- [ ] **Step 5: Dipendenze e Compose.** `requirements.txt`: `openai==3.38.0`, `qdrant-client==1.17.1`; `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt` (o `pip install` dei due pacchetti). `compose.yaml`: servizio `qdrant` con `image: qdrant/qdrant:v1.17.1`, `ports: ["127.0.0.1:6335:6333"]`, `volumes: [qdrant_data:/qdrant/storage]`, commento «Lezione 7: database vettoriale del RAG, API e dashboard su 127.0.0.1:6335»; `qdrant_data:` sotto `volumes`. Aggiornare il commento in testa al file (cinque servizi). `.env.example`: tutte le variabili della spec sez. 14 con commento, `EMBEDDING_MODEL=text-embedding-nomic-embed-text-v1.5`, prefissi tra virgolette doppie (`EMBEDDING_PREFIX_DOCUMENTO="search_document: "`) perché lo spazio finale conta, `RAG_TITOLO_NEL_TESTO=false`.
 - [ ] **Step 6:** `docker compose config --quiet` → nessun errore; `python -m pytest tests/test_requirements.py tests/test_rag_config.py` → PASS.
 - [ ] **Step 7: Commit** `feat(rag): configurazione, dipendenze e servizio Qdrant` (file: `rag/__init__.py`, `rag/config.py`, `tests/test_rag_config.py`, `requirements.txt`, `.env.example`, `compose.yaml`).
 
@@ -293,7 +293,7 @@ Prerequisiti: LM Studio acceso con `text-embedding-nomic-embed-text-v1.5` dispon
 - [ ] **Step 1:** `Copy-Item "$env:USERPROFILE\Downloads\Ricettario.txt" data\artusi.txt` (se non già fatto); `docker compose up -d qdrant`; `docker compose ps` mostra `qdrant` attivo.
 - [ ] **Step 2:** `python -m rag.ingest` → righe `Corpus: 790 ricette, 13 introduzioni, 23 capitoli`, `Chunk: N`, `Punti: prima 0, dopo N`. Annotare il tempo.
 - [ ] **Step 3:** `python -m rag.ingest` di nuovo → `Embedding calcolati: 0, riusati: N`, `Punti: prima N, dopo N`.
-- [ ] **Step 4:** dashboard `http://127.0.0.1:6333/dashboard`: collezione `ricette` con N punti e metadati del modello (o `Invoke-RestMethod http://127.0.0.1:6333/collections/ricette`).
+- [ ] **Step 4:** dashboard `http://127.0.0.1:6335/dashboard`: collezione `ricette` con N punti e metadati del modello (o `Invoke-RestMethod http://127.0.0.1:6335/collections/ricette`).
 - [ ] **Step 5:** `python -m rag.valuta --out docs/valutazioni/partenza.md` → tabella di partenza. Due query commentate: `python -m rag.ricerca "Come si frigge il pollo?" --capitolo Fritti --k 3` e `python -m rag.ricerca "Che vino si usa per il pollo alla cacciatora?"`.
 - [ ] **Step 6: Documentazione:** `docs/retrieval.md` (scelte in breve, conteggi delle due ingestion, tabella di partenza con il comando, le due query commentate); README sezione «RAG: ingestion e ricerca (lezione 7)» con i comandi appena verificati (copia del corpus, Qdrant, ingestion, ricerca, valutazione, `--ricrea`) e diagnosi degli errori tipici della slide 23; CLAUDE.md (struttura `rag/`, comandi, regole stabili della slide 24, RAG non più da non anticipare, `qdrant` quinto servizio, Confini e Obiettivo aggiornati). Mostrare all'utente l'esito prima di proseguire.
 - [ ] **Step 7: Commit** `docs: valutazione di partenza del RAG e istruzioni` (file: `docs/retrieval.md`, `docs/valutazioni/partenza.md`, `README.md`, `CLAUDE.md`).

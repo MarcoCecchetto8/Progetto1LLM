@@ -80,9 +80,9 @@ Con i valori predefiniti la simulazione sul corpus dà circa 1100 chunk (575 ric
 
 ## 8. Qdrant e collezione
 
-- Servizio `qdrant` in `compose.yaml`: immagine `qdrant/qdrant:v1.17.1` (la versione già scaricata), porta `127.0.0.1:6333:6333` (API e dashboard `/dashboard`), volume `qdrant_data:/qdrant/storage`. Si avvia con `docker compose up -d qdrant`. Diventa il quinto servizio di `docker compose up` (vedi sez. 16).
+- Servizio `qdrant` in `compose.yaml`: immagine `qdrant/qdrant:v1.17.1` (la versione già scaricata), porta `127.0.0.1:6335:6333` (API e dashboard `/dashboard`; sull'host la 6333 è occupata dal Qdrant di un altro progetto, stesso criterio del db su 5433), volume `qdrant_data:/qdrant/storage`. Si avvia con `docker compose up -d qdrant`. Diventa il quinto servizio di `docker compose up` (vedi sez. 16).
 - Dipendenza nuova: `qdrant-client==1.17.1` (stessa versione del server) in `requirements.txt`; non entra in `requirements-backend.txt` né `requirements-frontend.txt`.
-- Collezione `RAG_COLLECTION` (predefinita `ricette`), indirizzo `QDRANT_URL` (predefinito `http://127.0.0.1:6333`), distanza coseno, dimensione = quella dei vettori del modello.
+- Collezione `RAG_COLLECTION` (predefinita `ricette`), indirizzo `QDRANT_URL` (predefinito `http://127.0.0.1:6335`), distanza coseno, dimensione = quella dei vettori del modello.
 - **Metadati della collezione** (campo `metadata` di Qdrant): `modello_embedding`, `dimensione`, `prefisso_documento`, `prefisso_domanda`. Se la collezione esiste con un modello, una dimensione o prefissi diversi dalla configurazione attuale, ingestion e ricerca si fermano: «La collezione ricette è stata creata con il modello X: per cambiare modello riesegui l'ingestion con --ricrea». `python -m rag.ingest --ricrea` elimina e ricrea la collezione (unico modo per cambiare modello).
 - **Indici sul payload:** `capitolo` (keyword), `tipo` (keyword), `contiene_dosi` (bool, con la modifica A).
 

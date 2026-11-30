@@ -1,0 +1,13 @@
+[
+  {"domanda": "Quanta farina serve per 400 grammi di patate negli gnocchi?", "attese": ["ricetta-089"], "solo_dosi": true},
+  {"domanda": "Che vino si usa per il pollo alla cacciatora?", "attese": ["ricetta-208"]},
+  {"domanda": "Come si chiama il cacciucco sulle coste dell'Adriatico?", "attese": ["ricetta-455", "ricetta-456"]},
+  {"domanda": "Quanti cappelletti bastano a un mangiatore moderato?", "attese": ["ricetta-007"]},
+  {"domanda": "Perché gli gnocchi possono sciogliersi nell'acqua?", "attese": ["ricetta-089"]},
+  {"domanda": "Che cosa si mette nel riso per farlo diventare giallo come a Milano?", "attese": ["ricetta-078", "ricetta-079", "ricetta-080"]},
+  {"domanda": "Come si fa crescere un panettone fatto in casa senza lievito di birra?", "attese": ["ricetta-604"], "solo_dosi": true},
+  {"domanda": "Per un buon brodo la carne va messa in acqua fredda o già calda?", "attese": ["ricetta-001"]},
+  {"domanda": "In quale periodo dell'anno la sogliola è al meglio?", "attese": ["intro-piatti-di-pesce"]},
+  {"domanda": "Qual è la ricetta del tiramisù?", "attese": []},
+  {"domanda": "Come si cucina la paella valenciana?", "attese": []}
+]
