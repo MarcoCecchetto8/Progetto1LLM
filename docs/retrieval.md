@@ -75,3 +75,25 @@ Tutti i risultati sono del capitolo Fritti: il filtro è applicato durante la ri
 **2. La fonte mancata.** `python -m rag.ricerca "Che vino si usa per il pollo alla cacciatora?"`
 
 Primi 5: 209.0 Pollo fritto coi pomodori (0,723), 455.0 Cacciucco I (0,716), 264.0 Pollo colla marsala (0,713), 539.0 Pollo ripieno arrosto (0,710), 574.1 Biscotto alla sultana (0,706). La ricetta 208 non c'è: la parola «cacciatora» sta solo nel titolo, che non è nel testo indicizzato, e il vino compare come «Giovese od altro vino rosso». Neppure con `--capitolo Fritti --k 10` sale nei primi posti: è nona (0,662). Il recupero sbaglia per un motivo di ingestion, non di ricerca: è il caso che la modifica B deve correggere.
+
+## Modifica A — campo `contiene_dosi` e filtro sulle dosi
+
+`contiene_dosi` è vero se il chunk contiene almeno una riga di un elenco delle dosi (rientro di 2 spazi nel testo originale; i versi non contano). Sul corpus: **386 chunk su 1116**. Filtro `solo_dosi` in `cerca` e `--solo-dosi` nella riga di comando, applicato durante la ricerca e combinabile con `--capitolo`; indice bool sul payload.
+
+**Ingestion dopo la modifica** (sulla collezione di partenza, 2026-11-30):
+
+```
+Embedding calcolati: 0, riusati: 1116
+Punti: prima 1116, dopo 1116 (aggiunti 0, aggiornati 1116, rimossi 0)
+```
+
+In 21 s tutti i punti hanno ricevuto il campo **senza ricalcolare gli embedding** (il testo indicizzato non è cambiato, quindi l'impronta è la stessa: si aggiorna solo il payload). La collezione ha ora gli indici `tipo`, `capitolo` (keyword) e `contiene_dosi` (bool); il conteggio con il filtro `contiene_dosi = true` dà 386.
+
+**Valutazione dopo A:** `python -m rag.valuta --filtri --out docs/valutazioni/dopo-a.md` (le domande 1 e 7 usano `solo_dosi`). Risultato identico alla partenza: 4 su 9, MRR 0,444 (con k = 10: 6 su 9). Domanda per domanda:
+
+| # | Senza filtro (primi 5) | Con `solo_dosi` (primi 5) | Effetto |
+|---|---|---|---|
+| 1 gnocchi | 89.0 ✓, 29.0 ✓, 366.0 ✓, 512.0 ✓, 14.0 ✗ | 89.0 ✓, 29.0 ✓, 366.0 ✓, 512.0 ✓, 158.0 ✓ | la fonte era già prima; il filtro sostituisce l'unico passaggio senza dosi |
+| 7 panettone | 182.0 ✓, 563.1 ✗, 344.0 ✓, 606.1 ✗, 598.0 ✓ | 182.0 ✓, 344.0 ✓, 598.0 ✓, 562.0 ✓, 596.1 ✓ | i passaggi senza dosi spariscono, ma la ricetta 604 non sale nemmeno nei primi 10 |
+
+(✓ = il passaggio contiene dosi.) Il filtro fa quello che promette: con `solo_dosi` tutti i risultati hanno le dosi, al massimo k. Non migliora le domande del set, per due motivi diversi: la domanda 1 aveva già la fonte al primo posto, la 7 fallisce per il vocabolario («senza lievito di birra» contro «cremor di tartaro e bicarbonato»), e un filtro sui metadati non rende recuperabile un chunk che la similarità non avvicina (slide 17, «limite»). È utile quando la domanda chiede proprio una dose e i passaggi narrativi della stessa ricetta occupano i primi posti.
