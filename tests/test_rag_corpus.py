@@ -145,3 +145,28 @@ def test_capitoli_23():
     ]
     assert CHAPTERS[-1] == ("COSE DIVERSE", "Cose diverse")
     assert all(riga == nome.upper() for riga, nome in CHAPTERS)
+
+
+def test_marcatori_illustrazione_e_richiami_rimossi(docs, testo):
+    assert "[Illustrazione" in testo and "[2]" in testo
+    tutti = [t for d in docs for t in _testi(d)]
+    assert not any("[Illustrazione" in t or "[2]" in t for t in tutti)
+    ricetta7 = _testi(docs[7])
+    assert any("forma a cappello. Ecco" in t for t in ricetta7)
+    assert not any("Disco pei Cappelletti" in t or "nell'illustrazione originale" in t for t in ricetta7)
+
+
+def test_parentesi_quadre_di_testo_restano():
+    righe = "\n".join(
+        [
+            "*** START OF THE PROJECT GUTENBERG EBOOK X ***",
+            "RICETTE",
+            "1. Prova",
+            "",
+            "Testo con [nota] e un [Illustrazione] nel mezzo.",
+            "",
+            "APPENDICE",
+        ]
+    )
+    d = parse_corpus(righe, chapters=(), expected_recipes=1)
+    assert "[nota]" in d[0].paragrafi[0].testo

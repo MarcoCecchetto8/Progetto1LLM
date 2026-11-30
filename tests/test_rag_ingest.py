@@ -252,3 +252,33 @@ def test_ingest_titolo_ricalcola_senza_nuovi_punti(chunks, idx):
     assert all(c.documento.titolo in t for c, t in zip(chunks, testi))
     for c in chunks:
         assert idx.payloads()[point_id(c.id_passaggio)]["testo"] == c.testo
+
+
+def test_ricrea_riporta_punti_prima(chunks, idx):
+    run_ingest(chunks, FakeEmbedder(), idx, SETTINGS)
+    r = run_ingest(chunks, FakeEmbedder(), idx, SETTINGS, recreate=True)
+    assert r.prima == len(chunks)
+    assert r.calcolati == r.dopo == len(chunks)
+
+
+def test_main_ctrl_c(ambiente, monkeypatch, docs, capsys):
+    monkeypatch.setattr(ingest, "load_corpus", lambda path: docs)
+
+    def interrompi(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ingest, "build_services", interrompi)
+    assert ingest.main([]) == 130
+    err = capsys.readouterr().err
+    assert "Ingestion interrotta: riesegui python -m rag.ingest" in err
+    assert "Traceback" not in err
+
+
+def test_metadati_mancanti():
+    with pytest.raises(CollectionMismatch) as exc:
+        check_meta({}, "finto-embed", "a", "b", "ricette")
+    assert str(exc.value) == (
+        "La collezione ricette non ha i metadati del modello: "
+        "riesegui l'ingestion con --ricrea"
+    )
+    assert "None" not in str(exc.value)

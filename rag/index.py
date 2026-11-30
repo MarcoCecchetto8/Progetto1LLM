@@ -111,6 +111,13 @@ class ChunkIndex:
                 return risultato
 
     @_traduce_errori
+    def sample_payload(self) -> dict | None:
+        punti, _ = self.client.scroll(
+            self.collection, limit=1, with_payload=True, with_vectors=False
+        )
+        return dict(punti[0].payload or {}) if punti else None
+
+    @_traduce_errori
     def upsert(self, points: list[tuple[str, list[float], dict]]) -> None:
         if not points:
             return

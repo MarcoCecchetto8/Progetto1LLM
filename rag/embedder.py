@@ -10,6 +10,21 @@ class EmbeddingError(Exception):
     """Errore previsto negli embedding (LM Studio, modello, risposta incoerente)."""
 
 
+def _vettori(risposta) -> list[list[float]]:
+    dati = getattr(risposta, "data", None)
+    if not isinstance(dati, (list, tuple)):
+        raise EmbeddingError("LM Studio ha restituito una risposta di embedding malformata.")
+    if all(isinstance(getattr(item, "index", None), int) for item in dati):
+        dati = sorted(dati, key=lambda item: item.index)
+    vettori = []
+    for item in dati:
+        vettore = getattr(item, "embedding", None)
+        if not isinstance(vettore, (list, tuple)):
+            raise EmbeddingError("LM Studio ha restituito una risposta di embedding malformata.")
+        vettori.append(list(vettore))
+    return vettori
+
+
 class LMStudioEmbedder:
     def __init__(self, base_url: str, model: str, timeout: float, batch_size: int, client=None):
         self.base_url = base_url
@@ -27,7 +42,7 @@ class LMStudioEmbedder:
                 raise EmbeddingError(
                     f"LM Studio non raggiungibile o errore negli embedding su {self.base_url}: {errore}"
                 ) from errore
-            nuovi = [list(item.embedding) for item in risposta.data]
+            nuovi = _vettori(risposta)
             if len(nuovi) != len(lotto):
                 raise EmbeddingError(
                     f"LM Studio ha restituito {len(nuovi)} vettori per {len(lotto)} testi."

@@ -11,11 +11,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from assistant.config import ConfigError
+from rag.chunking import Chunk
 from rag.config import load_rag_settings
-from rag.embedder import EmbeddingError
+from rag.corpus import Document
+from rag.embedder import EmbeddingError, document_text
 from rag.index import CollectionMissing, QdrantUnavailable
-from rag.ingest import CollectionMismatch, build_services
-from rag.ricerca import DEFAULT_TOP_K, Ricercatore, SearchError
+from rag.ingest import CollectionMismatch, build_services, impronta
+from rag.ricerca import DEFAULT_TOP_K, MAX_TOP_K, Ricercatore, SearchError
 
 DOMANDE_PREDEFINITE = Path(__file__).resolve().parent.parent / "config" / "domande_rag.json"
 
@@ -129,6 +131,29 @@ def tabella_markdown(righe: list[RigaValutazione], intestazione: dict[str, str])
     return "\n".join([*testa, "", *tabella, "", *fondo]) + "\n"
 
 
+def titolo_nell_indice(index, modello: str, prefisso_documento: str) -> bool:
+    """Dice se i punti indicizzati hanno il titolo nel testo, confrontando le impronte."""
+    payload = index.sample_payload()
+    if payload is None:
+        raise CollectionMissing(f"La collezione {index.collection} è vuota: esegui python -m rag.ingest.")
+    doc = Document(
+        payload["tipo"], payload["documento_id"], payload["numero"],
+        payload["titolo"], payload["capitolo"], (),
+    )
+    chunk = Chunk(doc, payload["posizione"], payload["n_chunk"], payload["testo"])
+    for con_titolo in (True, False):
+        testo = document_text(chunk, prefisso_documento, con_titolo)
+        if impronta(modello, testo) == payload.get("impronta"):
+            return con_titolo
+    raise CollectionMismatch(MSG_INDICE)
+
+
+MSG_INDICE = (
+    "L'indice non corrisponde alla configurazione attuale (titolo nel testo): "
+    "riesegui python -m rag.ingest."
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -148,14 +173,19 @@ def main(argv: list[str] | None = None) -> int:
         ricercatore = Ricercatore(
             embedder, index, settings.prefix_documento, settings.prefix_domanda
         )
+        titolo = titolo_nell_indice(index, settings.embedding_model, settings.prefix_documento)
+        if titolo != settings.titolo_nel_testo:
+            raise CollectionMismatch(MSG_INDICE)
         righe = valuta(domande, ricercatore, args.k, args.filtri)
+        k_usato = min(args.k, MAX_TOP_K)
+        k_testo = str(k_usato) if k_usato == args.k else f"{k_usato} (richiesto {args.k})"
         intestazione = {
             "Modello": settings.embedding_model,
             "Collezione": settings.collection,
             "Punti": str(index.count()),
             "Dimensione e overlap": f"{settings.chunk_size} e {settings.chunk_overlap}",
-            "Titolo nel testo": "sì" if settings.titolo_nel_testo else "no",
-            "k": str(args.k),
+            "Titolo nel testo": "sì" if titolo else "no",
+            "k": k_testo,
             "Filtri": "sì" if args.filtri else "no",
             "Data": date.today().isoformat(),
         }

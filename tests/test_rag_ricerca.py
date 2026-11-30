@@ -115,6 +115,8 @@ def test_format_esito(ric):
 
 
 def test_main_errori(monkeypatch, capsys, idx):
+    monkeypatch.setattr(ricerca, "load_dotenv", lambda: None)
+    monkeypatch.setenv("LMSTUDIO_BASE_URL", "http://x/v1")
     monkeypatch.setenv("EMBEDDING_MODEL", "finto-embed")
     monkeypatch.setattr(
         ricerca, "build_services", lambda settings: (FakeEmbedder(), idx)

@@ -45,6 +45,8 @@ PARENT_INTROS: dict[str, str] = {"MINESTRE": "Minestre"}
 _START = "*** START OF THE PROJECT GUTENBERG EBOOK"
 _RICETTA = re.compile(r"^(\d+)\. (\S.*)$")
 _SEPARATORE = re.compile(r"^[\s—\-.]+$")
+_ILLUSTRAZIONE = re.compile(r"\[Illustrazione:[^\]]*\]")
+_RICHIAMO_NOTA = re.compile(r"\[\d+\]")
 
 
 class CorpusError(Exception):
@@ -110,7 +112,7 @@ def _pulisci(righe: list[str]) -> tuple[Paragraph, ...]:
     paragrafi: list[Paragraph] = []
     corrente: list[str] = []
     for riga in righe:
-        riga = riga.rstrip().replace("_", "")
+        riga = _RICHIAMO_NOTA.sub("", riga.rstrip().replace("_", ""))
         if riga and _SEPARATORE.match(riga):
             continue
         if riga:
@@ -120,7 +122,7 @@ def _pulisci(righe: list[str]) -> tuple[Paragraph, ...]:
             corrente = []
     if corrente:
         paragrafi.append(_paragrafo(corrente))
-    return tuple(paragrafi)
+    return tuple(p for p in paragrafi if not _ILLUSTRAZIONE.fullmatch(p.testo.replace("\n", " ")))
 
 
 def _regione(righe: list[str], expected_recipes: int) -> list[str]:

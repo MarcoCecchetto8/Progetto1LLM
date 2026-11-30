@@ -32,6 +32,11 @@ class CollectionMismatch(Exception):
 def check_meta(
     found: dict, expected_model: str, prefix_doc: str, prefix_query: str, collection: str
 ) -> None:
+    if not found.get("modello_embedding"):
+        raise CollectionMismatch(
+            f"La collezione {collection} non ha i metadati del modello: "
+            "riesegui l'ingestion con --ricrea"
+        )
     if found.get("modello_embedding") != expected_model:
         raise CollectionMismatch(
             f"La collezione {collection} è stata creata con il modello "
@@ -96,7 +101,9 @@ def run_ingest(
     recreate: bool = False,
 ) -> IngestReport:
     found = index.meta()
+    prima_ricreata = 0
     if recreate and found is not None:
+        prima_ricreata = index.count()
         index.drop()
         found = None
     if found is not None:
@@ -110,7 +117,7 @@ def run_ingest(
     if found is not None:
         index.ensure_indexes()
     esistenti = index.payloads() if found is not None else {}
-    prima = len(esistenti)
+    prima = len(esistenti) or prima_ricreata
 
     da_calcolare: list[tuple[str, str, dict]] = []
     da_aggiornare: list[tuple[str, dict]] = []
@@ -227,6 +234,13 @@ def main(argv: list[str] | None = None) -> int:
     ) as error:
         print(error, file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print(
+            "Ingestion interrotta: riesegui python -m rag.ingest; "
+            "i lotti già salvati non vengono ricalcolati.",
+            file=sys.stderr,
+        )
+        return 130
     print(f"Embedding calcolati: {r.calcolati}, riusati: {r.riusati}")
     print(
         f"Punti: prima {r.prima}, dopo {r.dopo} "

@@ -104,3 +104,30 @@ def test_document_text_con_titolo():
         "search_document: Introduzione: Minestre\n\ntesto"
     )
     assert document_text(Chunk(ricetta, 0, 1, "testo"), "search_document: ") == "search_document: testo"
+
+
+@pytest.mark.parametrize(
+    "risposta",
+    [
+        SimpleNamespace(data=None),
+        SimpleNamespace(data=[SimpleNamespace(indice=1)]),
+        SimpleNamespace(data=[SimpleNamespace(embedding="abc")]),
+        SimpleNamespace(data=[SimpleNamespace(embedding=None)]),
+    ],
+)
+def test_embed_risposta_malformata(risposta):
+    client = FakeClient(risposta=lambda i: risposta)
+    with pytest.raises(EmbeddingError):
+        LMStudioEmbedder("http://x/v1", "m", 5.0, 32, client=client).embed(["t"])
+
+
+def test_embed_ordina_per_indice():
+    def risposta(i):
+        return SimpleNamespace(
+            data=[SimpleNamespace(index=n, embedding=[float(n), 1.0]) for n in (2, 0, 1)]
+        )
+
+    vettori = LMStudioEmbedder("http://x/v1", "m", 5.0, 32, client=FakeClient(risposta=risposta)).embed(
+        ["a", "b", "c"]
+    )
+    assert [v[0] for v in vettori] == [0.0, 1.0, 2.0]
