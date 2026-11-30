@@ -55,6 +55,10 @@ def server_command() -> list[str]:
     return [sys.executable, "-m", "lab_server"]
 
 
+def rag_server_command() -> list[str]:
+    return [sys.executable, "-m", "rag_server"]
+
+
 def server_env(settings: Settings) -> dict[str, str]:
     env = dict(os.environ)
     env["DEFAULT_TIMEZONE"] = settings.default_timezone

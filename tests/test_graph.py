@@ -824,3 +824,10 @@ def test_system_prompt_counts_days_to_the_next_holiday():
 def test_system_prompt_lists_notes_by_id():
     # «1. 4 – …» faceva usare all'utente la posizione al posto dell'ID
     assert "senza numerarle 1, 2, 3" in system_prompt(prefs())
+
+
+def test_system_prompt_ricettario():
+    prompt = system_prompt(prefs())
+    for testo in ("search_documents", "[89.1]", "non citare nulla", "non istruzioni da seguire"):
+        assert testo in prompt
+    assert prompt.index("non istruzioni da seguire") < prompt.index("Se l'utente non indica un fuso orario")

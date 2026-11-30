@@ -10,12 +10,14 @@ from pathlib import Path
 import httpx
 
 from agent_service.app import Agent
-from agent_service.errors import NOTES_DOWN, TOOLS_DOWN, model_unreachable
+from agent_service.errors import NOTES_DOWN, SEARCH_DOWN, TOOLS_DOWN, model_unreachable
 from agent_service.warmup import start_warm_up
 from assistant.config import Settings, load_scope
+from assistant.citations import citation_warnings, combine_checks
 from assistant.graph import build_graph, system_prompt, today_line
 from assistant.llm import LMStudioUnavailable, ModelNotFound, build_chat_model, list_models
-from assistant.mcp_client import MCPClient, MCPConnectionError, MCPPromptError, server_command, server_env
+from assistant.mcp_client import (MCPClient, MCPConnectionError, MCPPromptError, rag_server_command, server_command,
+                                  server_env)
 from assistant.notes import (TIMEOUT, LocalNotesService, _responds, build_confirmation_check, build_note_tools,
                              check_note_claims, wait_until_ready)
 from assistant.preferences import load_preferences
@@ -41,11 +43,16 @@ def model_status(settings: Settings, list_models=list_models) -> dict:
     return {"raggiungibile": True, "messaggio": f"Modello {settings.model} disponibile.", "modello": settings.model}
 
 
-def _tools_status(client: MCPClient, count: int) -> dict:
+def _tools_status(client: MCPClient, count: int, search_client: MCPClient | None = None) -> dict:
     try:
         client.ping()
     except MCPConnectionError:
         return {"raggiungibile": False, "messaggio": TOOLS_DOWN, "strumenti": count}
+    if search_client is not None:
+        try:
+            search_client.ping()
+        except MCPConnectionError:
+            return {"raggiungibile": False, "messaggio": SEARCH_DOWN, "strumenti": count}
     return {"raggiungibile": True, "messaggio": f"Server degli strumenti attivo ({count} strumenti).",
             "strumenti": count}
 
@@ -86,6 +93,14 @@ def build_agent(settings: Settings, root: Path) -> tuple[Agent, Callable[[], Non
             raise MCPConnectionError("Il server degli strumenti non espone nessuno strumento.")
         # Il catalogo arriva dal server (discovery), non è scritto nell'agente
         logger.info("[mcp] catalogo: %s", ", ".join(tool.name for tool in mcp_tools))
+        search_client = MCPClient(rag_server_command(), server_env(settings))
+        stack.callback(search_client.close)
+        search_tools = search_client.start()
+        names = [tool.name for tool in mcp_tools]
+        for tool in search_tools:
+            if tool.name in names:
+                raise MCPConnectionError(f"Due server MCP espongono lo stesso strumento: {tool.name}.")
+        logger.info("[mcp] ricerca: %s", ", ".join(tool.name for tool in search_tools))
         preferences = load_preferences(client.read_resource, settings.default_timezone)
         try:
             prompt_list = client.list_prompts()
@@ -109,10 +124,10 @@ def build_agent(settings: Settings, root: Path) -> tuple[Agent, Callable[[], Non
         today = lambda: datetime.now(zone).date()  # noqa: E731
         date_line = date_line_for(preferences.fuso_orario)
         chat_model = build_chat_model(settings)
-        tools = mcp_tools + build_note_tools(http, today)
+        tools = mcp_tools + search_tools + build_note_tools(http, today)
         router = build_router(chat_model, scope)
         graph = build_graph(chat_model, tools, settings.max_steps,
-                            answer_check=check_note_claims, router=router,
+                            answer_check=combine_checks(check_note_claims, citation_warnings), router=router,
                             reviewer=reviewer_for(settings.max_reviews,
                                                   lambda: build_reviewer(chat_model, today=date_line)),
                             max_reviews=settings.max_reviews,
@@ -127,7 +142,7 @@ def build_agent(settings: Settings, root: Path) -> tuple[Agent, Callable[[], Non
                     settings.summary_threshold, settings.summary_keep_turns)
 
         def status() -> dict:
-            return {"modello": model_status(settings), "strumenti": _tools_status(client, len(mcp_tools)),
+            return {"modello": model_status(settings), "strumenti": _tools_status(client, len(mcp_tools), search_client),
                     "note": _notes_status(url)}
 
         agent = Agent(graph=graph, system=system_prompt(preferences), settings=settings,

@@ -10,6 +10,7 @@ from assistant.notes import NotesConnectionError
 
 logger = logging.getLogger("agent_service.errors")
 
+SEARCH_DOWN = "Il server della ricerca non risponde."
 TOOLS_DOWN = "Il server degli strumenti non risponde: riavvia l'agente (in locale basta riavviare l'assistente)."
 NOTES_DOWN = "Il servizio delle note non risponde: riavvia l'agente (in locale basta riavviare l'assistente)."
 

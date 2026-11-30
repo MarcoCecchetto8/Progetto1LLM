@@ -14,7 +14,7 @@ from agent_service import startup
 from agent_service.startup import build_agent, date_line_for, model_status
 from assistant.config import ConfigError, load_settings
 from assistant.llm import LMStudioUnavailable
-from assistant.mcp_client import MCPConnectionError
+from assistant.mcp_client import MCPConnectionError, server_env
 from assistant.notes import LocalNotesService
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -118,13 +118,15 @@ def test_connection_lost_reading_preferences_stops_startup_and_closes_client(mon
     import types
 
     class FakeClient:
-        closed = 0
+        instances = []
 
         def __init__(self, *args, **kwargs):
-            FakeClient.instance = self
+            self.closed = 0
+            self.number = len(FakeClient.instances)
+            FakeClient.instances.append(self)
 
         def start(self):
-            return [types.SimpleNamespace(name="get_current_time")]
+            return [types.SimpleNamespace(name=f"strumento_{self.number}")]
 
         def read_resource(self, uri):
             raise MCPConnectionError("connessione persa")
@@ -135,7 +137,7 @@ def test_connection_lost_reading_preferences_stops_startup_and_closes_client(mon
     monkeypatch.setattr(startup, "MCPClient", FakeClient)
     with pytest.raises(MCPConnectionError, match="connessione persa"):
         build_agent(make_settings(), ROOT)
-    assert FakeClient.instance.closed == 1
+    assert [c.closed for c in FakeClient.instances] == [1, 1]
 
 
 def test_main_exits_with_1_on_startup_error():
@@ -284,3 +286,56 @@ def test_reviewer_is_off_with_max_reviews_zero():
     assert startup.reviewer_for(0, lambda: built.append(1) or "revisore") is None
     assert built == []
     assert startup.reviewer_for(1, lambda: "revisore") == "revisore"
+
+
+SEARCH_SERVER = [sys.executable, "-m", "tests.mcp_search_test_server"]
+
+
+@pytest.fixture(autouse=True)
+def search_server_di_prova(monkeypatch):
+    monkeypatch.setattr(startup, "rag_server_command", lambda: SEARCH_SERVER)
+
+
+def test_due_server_mcp(notes_url, caplog):
+    caplog.set_level("INFO", logger="assistant")
+    agent, close = build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+    try:
+        assert "[mcp] ricerca: search_documents" in caplog.text
+        assert agent.status()["strumenti"]["raggiungibile"] is True
+        pass
+    finally:
+        close()
+    status = agent.status()
+    assert status["strumenti"]["raggiungibile"] is False
+
+
+def test_nome_duplicato(notes_url, monkeypatch):
+    monkeypatch.setattr(startup, "rag_server_command", startup.server_command)
+    with pytest.raises(MCPConnectionError, match="Due server MCP espongono lo stesso strumento: "):
+        build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+
+
+def test_server_ricerca_non_parte(notes_url, monkeypatch):
+    comando = [sys.executable, "-m", "modulo_ricerca_inesistente"]
+    monkeypatch.setattr(startup, "rag_server_command", lambda: comando)
+    created = []
+    real = startup.MCPClient
+
+    def spy(*args, **kwargs):
+        created.append(real(*args, **kwargs))
+        return created[-1]
+
+    monkeypatch.setattr(startup, "MCPClient", spy)
+    with pytest.raises(MCPConnectionError, match="modulo_ricerca_inesistente"):
+        build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+    assert len(created) == 2
+    with pytest.raises(MCPConnectionError):
+        created[0].ping()
+
+
+def test_env_ricerca(monkeypatch):
+    monkeypatch.setenv("QDRANT_URL", "http://qdrant-prova:6333")
+    monkeypatch.setenv("EMBEDDING_MODEL", "embed-prova")
+    env = server_env(make_settings())
+    assert env["QDRANT_URL"] == "http://qdrant-prova:6333"
+    assert env["EMBEDDING_MODEL"] == "embed-prova"
