@@ -32,6 +32,10 @@ services:
     environment:
       # Sovrascrive il valore locale del .env: dal container LM Studio è sull'host.
       LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      # Dal container Qdrant è un altro servizio di Compose, non localhost.
+      QDRANT_URL: http://qdrant:6333
+    depends_on:
+      - qdrant
     volumes:
       - ./data:/app/data
       - ./config/preferenze.json:/app/config/preferenze.json:ro
