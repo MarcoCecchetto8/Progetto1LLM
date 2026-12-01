@@ -497,7 +497,9 @@ python -m rag.valuta --out docs\valutazioni\prova.md   # tabella sulle domande d
 
 La ricerca sul ricettario è anche uno **strumento dell'agente**: il server MCP `rag_server/` (FastMCP, stdio, avviato dall'agente accanto a `lab_server`) espone `search_documents(query, top_k=3, capitolo=None)` e la resource `ricettario://capitoli`. Il modello decide se cercare; la risposta cita i passaggi con il loro id tra parentesi quadre (`[89.0]` = ricetta 89, primo chunk) e il programma controlla le citazioni a fine turno. Dettagli, tracce e limiti in `docs/rag-agente.md`.
 
-Servono la collezione della lezione 7 (`python -m rag.ingest`), Qdrant (`docker compose up -d qdrant`) e il modello di embedding in LM Studio. All'avvio dell'agente compare `[mcp] ricerca: search_documents`.
+Servono la collezione della lezione 7 (`python -m rag.ingest`), Qdrant (`docker compose up -d qdrant`) e il modello di embedding in LM Studio. Nel log dell'agente (`python -m agent_service`, oppure `docker compose logs agent`) all'avvio compare `[mcp] ricerca: search_documents`.
+
+Prima di una demo carica in LM Studio sia il modello di chat sia quello di embedding: una ricerca che supera i 30 s del client MCP (perché il modello di embedding viene caricato in quel momento) fa fallire il turno con «Il server degli strumenti non risponde».
 
 ```powershell
 python -m rag_server.check                       # catalogo: tool con lo schema e resource
