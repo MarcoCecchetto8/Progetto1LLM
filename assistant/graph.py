@@ -286,7 +286,7 @@ def build_graph(model: BaseChatModel, tools: list[BaseTool], max_steps: int,
         warnings = answer_check(state["messages"])
         if not warnings:
             return {}
-        logger.info("[controllo] falso successo: avviso all'utente → %s", " | ".join(warnings))
+        logger.info("[controllo] avvisi aggiunti alla risposta → %s", " | ".join(warnings))
         return {"messages": [AIMessage(content=last.content + "\n\n" + "\n".join(warnings), id=last.id)]}
 
     def reviewer_node(state: State) -> dict:

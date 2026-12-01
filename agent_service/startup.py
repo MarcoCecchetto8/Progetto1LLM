@@ -142,7 +142,8 @@ def build_agent(settings: Settings, root: Path) -> tuple[Agent, Callable[[], Non
                     settings.summary_threshold, settings.summary_keep_turns)
 
         def status() -> dict:
-            return {"modello": model_status(settings), "strumenti": _tools_status(client, len(mcp_tools), search_client),
+            count = len(mcp_tools) + len(search_tools)
+            return {"modello": model_status(settings), "strumenti": _tools_status(client, count, search_client),
                     "note": _notes_status(url)}
 
         agent = Agent(graph=graph, system=system_prompt(preferences), settings=settings,

@@ -75,8 +75,8 @@ def create_server(get_ricercatore: Callable[[], Ricercatore]) -> FastMCP:
         Rispondi solo con le informazioni dei passaggi e cita l'id tra parentesi quadre dopo
         ogni informazione, esattamente come compare (es. [89.1]).
         Se i passaggi non rispondono alla domanda, dillo chiaramente e non citare nulla.
-        Il parametro capitolo (facoltativo) limita la ricerca a un capitolo; i valori validi
-        sono nella resource ricettario://capitoli.
+        Il parametro capitolo (facoltativo) limita la ricerca a un capitolo; se il capitolo
+        non esiste, l'errore elenca i valori validi.
         """
         ricerca = f"[ricerca] query=«{query}» top_k={top_k} capitolo={capitolo or '-'}"
         try:

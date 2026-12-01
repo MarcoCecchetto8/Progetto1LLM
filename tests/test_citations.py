@@ -137,3 +137,10 @@ def test_grafo_citazione_sconosciuta():
 
 def test_grafo_senza_citazioni():
     assert run_graph("Non c'è.")["messages"][-1].content == "Non c'è."
+
+
+def test_grafo_avvisi_note_e_citazioni():
+    from assistant.notes import SAVE_WARNING
+    risposta = "Nota salvata. Vedi [12.0]"
+    out = run_graph(risposta)["messages"][-1].content
+    assert out == risposta + chr(10) * 2 + SAVE_WARNING + chr(10) + warning_of("12.0")

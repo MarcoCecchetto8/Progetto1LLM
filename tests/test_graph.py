@@ -282,7 +282,7 @@ def test_answer_check_logged(caplog):
     check = lambda msgs: ["⚠ A", "⚠ B"]
     with caplog.at_level(logging.INFO, logger="assistant.graph"):
         build_graph(fake(AIMessage("Fatto.")), [clock], 5, answer_check=check).invoke(start("x"))
-    assert "[controllo] falso successo: avviso all'utente → ⚠ A | ⚠ B" in caplog.text
+    assert "[controllo] avvisi aggiunti alla risposta → ⚠ A | ⚠ B" in caplog.text
 
 
 def make_router(category="conversazione", reason="saluto", error=None):

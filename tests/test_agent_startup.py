@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from agent_service import startup
+from agent_service.errors import SEARCH_DOWN
 from agent_service.startup import build_agent, date_line_for, model_status
 from assistant.config import ConfigError, load_settings
 from assistant.llm import LMStudioUnavailable
@@ -296,13 +297,17 @@ def search_server_di_prova(monkeypatch):
     monkeypatch.setattr(startup, "rag_server_command", lambda: SEARCH_SERVER)
 
 
-def test_due_server_mcp(notes_url, caplog):
+def test_due_server_mcp(notes_url, caplog, monkeypatch):
     caplog.set_level("INFO", logger="assistant")
+    built = []
+    real_graph = startup.build_graph
+    monkeypatch.setattr(startup, "build_graph", lambda model, tools, *a, **k: built.append(tools)
+                        or real_graph(model, tools, *a, **k))
     agent, close = build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
     try:
         assert "[mcp] ricerca: search_documents" in caplog.text
         assert agent.status()["strumenti"]["raggiungibile"] is True
-        pass
+        assert "search_documents" in [t.name for t in built[0]]
     finally:
         close()
     status = agent.status()
@@ -311,7 +316,7 @@ def test_due_server_mcp(notes_url, caplog):
 
 def test_nome_duplicato(notes_url, monkeypatch):
     monkeypatch.setattr(startup, "rag_server_command", startup.server_command)
-    with pytest.raises(MCPConnectionError, match="Due server MCP espongono lo stesso strumento: "):
+    with pytest.raises(MCPConnectionError, match="Due server MCP espongono lo stesso strumento: get_current_time"):
         build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
 
 
@@ -339,3 +344,38 @@ def test_env_ricerca(monkeypatch):
     env = server_env(make_settings())
     assert env["QDRANT_URL"] == "http://qdrant-prova:6333"
     assert env["EMBEDDING_MODEL"] == "embed-prova"
+
+
+def test_stato_conta_gli_strumenti_di_ricerca(notes_url, monkeypatch):
+    built = []
+    real_graph = startup.build_graph
+    monkeypatch.setattr(startup, "build_graph", lambda model, tools, *a, **k: built.append(tools)
+                        or real_graph(model, tools, *a, **k))
+    agent, close = build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+    try:
+        strumenti = agent.status()["strumenti"]
+        da_mcp = [t for t in built[0] if "note" not in t.name]
+        assert strumenti["strumenti"] == len(da_mcp)
+        assert f"({len(da_mcp)} strumenti)" in strumenti["messaggio"]
+        assert "search_documents" in [t.name for t in da_mcp]
+    finally:
+        close()
+
+
+def test_stato_ricerca_non_risponde(notes_url, monkeypatch):
+    created = []
+    real = startup.MCPClient
+
+    def spy(*args, **kwargs):
+        created.append(real(*args, **kwargs))
+        return created[-1]
+
+    monkeypatch.setattr(startup, "MCPClient", spy)
+    agent, close = build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+    try:
+        created[1].close()  # il secondo client è quello della ricerca
+        strumenti = agent.status()["strumenti"]
+        assert strumenti["raggiungibile"] is False
+        assert strumenti["messaggio"] == SEARCH_DOWN
+    finally:
+        close()
