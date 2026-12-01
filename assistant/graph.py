@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 
+from assistant.citations import with_compact_searches
 from assistant.llm import REASONING_KEY
 from assistant.reviewer import Review, feedback_message, is_review_feedback, last_question_index
 from assistant.router import Route, refusal_text, router_context
@@ -232,7 +233,7 @@ def build_graph(model: BaseChatModel, tools: list[BaseTool], max_steps: int,
         steps = state["steps"] + 1
         logger.debug("[grafo] nodo model: passaggio %d/%d", steps, max_steps)
         line = today() if today else ""
-        messages = with_today(with_explained_question(state["messages"]), line)
+        messages = with_today(with_explained_question(with_compact_searches(state["messages"])), line)
         response = model_with_tools.invoke(with_summary(messages, state.get("summary", "")))
         if REASONING_KEY in response.additional_kwargs:
             # Il ragionamento si mostra in streaming ma non entra nella cronologia

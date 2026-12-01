@@ -1,4 +1,4 @@
-"""Controllo delle citazioni: ogni id citato nella risposta deve venire dai passaggi ricevuti nel turno."""
+"""Ricerche nel ricettario lato host: controllo delle citazioni del turno e compattazione delle ricerche vecchie."""
 
 import json
 import logging
@@ -37,14 +37,19 @@ def find_citations(text: str) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _received_ids(message: ToolMessage) -> set[str]:
+def _passage_ids(message: ToolMessage) -> list[str]:
+    """Id dei passaggi nell'ordine della ricerca; vuoto per errori e JSON non validi."""
     if message.status == "error" or not isinstance(message.content, str):
-        return set()
+        return []
     try:
         passages = json.loads(message.content)["passaggi"]
-        return {p["id"] for p in passages if isinstance(p.get("id"), str)}
+        return list(dict.fromkeys(p["id"] for p in passages if isinstance(p.get("id"), str)))
     except (ValueError, KeyError, TypeError, AttributeError):
-        return set()
+        return []
+
+
+def _received_ids(message: ToolMessage) -> set[str]:
+    return set(_passage_ids(message))
 
 
 def check_citations(messages: list[AnyMessage]) -> CitationReport:
@@ -64,6 +69,27 @@ def check_citations(messages: list[AnyMessage]) -> CitationReport:
         verificate=tuple(c for c in cited if c in received),
         sconosciute=tuple(c for c in cited if c not in received),
     )
+
+
+def _compact_text(message: ToolMessage) -> str:
+    ids = _passage_ids(message)
+    if not ids:
+        return "(risultato di una ricerca di un turno precedente: nessun passaggio)"
+    return ("(risultato di una ricerca di un turno precedente: passaggi "
+            f"{', '.join(ids)}; per una nuova domanda cerca di nuovo)")
+
+
+def with_compact_searches(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """Copia per la chiamata al modello: le ricerche dei turni precedenti diventano una riga con gli id letti."""
+    start = last_question_index(messages)
+    result, compacted = list(messages), 0
+    for i, m in enumerate(messages[:max(start, 0)]):
+        if isinstance(m, ToolMessage) and m.name == SEARCH_TOOL:
+            result[i] = m.model_copy(update={"content": _compact_text(m)})
+            compacted += 1
+    if compacted:
+        log.debug("[contesto] risultati di %d ricerche precedenti compattati per il modello", compacted)
+    return result
 
 
 def citation_warnings(messages: list[AnyMessage]) -> list[str]:

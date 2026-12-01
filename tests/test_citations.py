@@ -5,11 +5,11 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.tools import StructuredTool
 
 from assistant.citations import (SEARCH_TOOL, check_citations, citation_warnings, combine_checks,
-                                 find_citations)
+                                 find_citations, with_compact_searches)
 from assistant.graph import build_graph
 from assistant.notes import check_note_claims
 from assistant.reviewer import feedback_message
-from tests.fakes import fake, tool_call
+from tests.fakes import FakeToolModel, fake, tool_call
 
 LOGGER = "assistant.citations"
 
@@ -144,3 +144,65 @@ def test_grafo_avvisi_note_e_citazioni():
     risposta = "Nota salvata. Vedi [12.0]"
     out = run_graph(risposta)["messages"][-1].content
     assert out == risposta + chr(10) * 2 + SAVE_WARNING + chr(10) + warning_of("12.0")
+
+
+OLD = "(risultato di una ricerca di un turno precedente: passaggi {}; per una nuova domanda cerca di nuovo)"
+EMPTY = "(risultato di una ricerca di un turno precedente: nessun passaggio)"
+
+
+def two_turns():
+    return [SystemMessage("s"), HumanMessage("prima"), search("c1"), result("89.0", "89.1", call_id="c1"),
+            AIMessage("ok [89.0]"), HumanMessage("seconda"), search("c2"), result("12.0", call_id="c2")]
+
+
+def test_compatta_ricerche_precedenti(caplog):
+    msgs = two_turns()
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        out = with_compact_searches(msgs)
+    assert out[3].content == OLD.format("89.0, 89.1")
+    assert (out[3].tool_call_id, out[3].name, out[3].status) == ("c1", SEARCH_TOOL, "success")
+    assert out[7].content == msgs[7].content  # turno corrente intero
+    assert msgs[3].content == passages("89.0", "89.1")  # originale invariato
+    assert [type(m) for m in out] == [type(m) for m in msgs]
+    assert "[contesto] risultati di 1 ricerche precedenti compattati per il modello" in caplog.text
+
+
+def test_compatta_errore_e_json_non_valido():
+    err = ToolMessage("Errore: Qdrant spento.", name=SEARCH_TOOL, tool_call_id="c1", status="error")
+    bad = ToolMessage("non json", name=SEARCH_TOOL, tool_call_id="c2")
+    msgs = [HumanMessage("prima"), search("c1"), err, search("c2"), bad, AIMessage("niente"), HumanMessage("ora")]
+    out = with_compact_searches(msgs)
+    assert out[2].content == EMPTY and out[2].status == "error"
+    assert out[4].content == EMPTY
+
+
+def test_compatta_solo_ricerca(caplog):
+    clock_result = ToolMessage("Europe/Rome: 14:32", name="get_current_time", tool_call_id="t1")
+    msgs = [HumanMessage("prima"), tool_call({}, "t1"), clock_result, AIMessage("14:32"), HumanMessage("ora")]
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        assert with_compact_searches(msgs) == msgs
+    assert "[contesto]" not in caplog.text
+
+
+def test_compatta_turno_con_revisore_intero():
+    msgs = [HumanMessage("Come si fa?"), search("c1"), result("89.0", call_id="c1"),
+            AIMessage("bozza"), feedback_message("cerca meglio"), search("c2"), result("12.0", call_id="c2")]
+    assert with_compact_searches(msgs) == msgs
+
+
+def test_grafo_modello_riceve_ricerche_compattate():
+    seen = []
+
+    class Recording(FakeToolModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(list(messages))
+            return super()._generate(messages, *args, **kwargs)
+
+    history = two_turns()[:5]
+    model = Recording(messages=iter([search("c2"), AIMessage("Così [89.0]")]))
+    graph = build_graph(model, [search_tool()], max_steps=5)
+    out = graph.invoke({"messages": [*history, HumanMessage("seconda")], "steps": 0})
+    assert seen[0][3].content == OLD.format("89.0, 89.1")
+    assert seen[1][3].content == OLD.format("89.0, 89.1")
+    assert seen[1][-1].content == passages("89.0", "89.1")  # ricerca del turno, intera
+    assert out["messages"][3].content == passages("89.0", "89.1")  # stato invariato
