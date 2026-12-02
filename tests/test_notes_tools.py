@@ -230,7 +230,16 @@ def test_confirmation_check_digit_string_id(client):
     check = build_confirmation_check(client, lambda: TODAY)
     assert [c["id_nota"] for c in check([delete_call("1", "a"), delete_call(1, "b")], {})] == [1]
     assert check([delete_call("1")], {1: True}) == []
-    assert check([delete_call(True), delete_call("x"), delete_call(" 1"), delete_call("-1")], {}) == []
+    assert check([delete_call("x"), delete_call("-1"), delete_call(2.5)], {}) == []
+
+
+def test_confirmation_check_same_conversion_as_tool(client):
+    # Ogni valore che lo strumento converte nell'ID 1 deve far chiedere la conferma della nota 1
+    make_tools(client)["add_note"].invoke({"text": "report"})
+    check = build_confirmation_check(client, lambda: TODAY)
+    for value in (" 1", "1 ", 1.0, "1.0", True):
+        assert [c["id_nota"] for c in check([delete_call(value)], {})] == [1], value
+        assert check([delete_call(value)], {1: False}) == []
 
 
 def test_confirmation_check_tool_error_is_left_to_the_tool():
