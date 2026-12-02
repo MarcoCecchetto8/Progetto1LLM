@@ -771,6 +771,17 @@ def test_model_sees_multiplication_but_history_keeps_user_text():
     assert model.received[0][-1].content == "Quanto fa 37 × 19?"  # il modello vede la moltiplicazione
 
 
+def test_hints_only_on_current_question():
+    # Le domande dei turni passati non ricevono più indicazioni: spingevano a richiamare list_notes
+    model = RecordingFake(messages=iter([AIMessage("703")]), received=[])
+    graph = build_graph(model, [], 5)
+    history = [SystemMessage("sys"), HumanMessage("che note ci sono?"), AIMessage("Nessuna nota."),
+               HumanMessage("Quanto fa 37 per 19?")]
+    graph.invoke({"messages": history, "steps": 0})
+    assert model.received[0][1].content == "che note ci sono?"
+    assert model.received[0][-1].content == "Quanto fa 37 × 19?"
+
+
 def test_system_prompt_remembers_what_the_user_says():
     assert "il nome" in system_prompt(prefs()) and "usalo" in system_prompt(prefs())
 

@@ -174,9 +174,14 @@ def tool_hints(text: str) -> str:
 
 
 def with_explained_question(messages: list[AnyMessage]) -> list[AnyMessage]:
-    """Copia per la chiamata al modello: solo le domande dell'utente, la cronologia resta com'era."""
-    return [m.model_copy(update={"content": tool_hints(explain_multiplication(m.content))})
-            if isinstance(m, HumanMessage) and isinstance(m.content, str) else m for m in messages]
+    """Copia per la chiamata al modello: solo la domanda del turno, la cronologia resta com'era."""
+    index = last_question_index(messages)
+    if index < 0 or not isinstance(messages[index].content, str):
+        return messages
+    result = list(messages)
+    result[index] = messages[index].model_copy(
+        update={"content": tool_hints(explain_multiplication(messages[index].content))})
+    return result
 
 
 def with_today(messages: list[AnyMessage], line: str) -> list[AnyMessage]:
