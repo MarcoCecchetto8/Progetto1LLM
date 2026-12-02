@@ -331,9 +331,13 @@ def test_server_ricerca_non_parte(notes_url, monkeypatch):
         return created[-1]
 
     monkeypatch.setattr(startup, "MCPClient", spy)
-    with pytest.raises(MCPConnectionError, match="modulo_ricerca_inesistente"):
-        build_agent(make_settings(NOTES_SERVICE_URL=notes_url), ROOT)
+    settings = make_settings(NOTES_SERVICE_URL=notes_url)
+    with pytest.raises(MCPConnectionError, match="server della ricerca.*modulo_ricerca_inesistente"):
+        build_agent(settings, ROOT)
     assert len(created) == 2
+    # La ricerca chiama il modello di embedding: aspetta quanto LM Studio, più un margine
+    assert (created[1].name, created[1].timeout) == ("server della ricerca", settings.timeout + 30)
+    assert (created[0].name, created[0].timeout) == ("server degli strumenti", 30.0)
     with pytest.raises(MCPConnectionError):
         created[0].ping()
 

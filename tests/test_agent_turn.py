@@ -14,7 +14,7 @@ from agent_service.errors import AgentError, classify, empty_answer
 from agent_service.turn import EventRecorder, Suspended, TurnCancelled, resume_turn, run_turn
 from assistant.config import Settings
 from assistant.graph import build_graph
-from assistant.mcp_client import MCPConnectionError
+from assistant.mcp_client import SEARCH_SERVER, MCPConnectionError
 from assistant.notes import NotesConnectionError, build_confirmation_check, build_note_tools
 from assistant.router import REFUSAL, Route
 from notes_service.app import create_app
@@ -207,6 +207,8 @@ def test_resume_error_becomes_agent_error():
     (openai.APIError("boom", REQUEST, body=None), 502, "errore_modello", "Errore dell'API del modello: boom"),
     (MCPConnectionError("x"), 503, "strumenti_non_raggiungibili",
      "Il server degli strumenti non risponde: riavvia l'agente (in locale basta riavviare l'assistente)."),
+    (MCPConnectionError("x", server=SEARCH_SERVER), 503, "strumenti_non_raggiungibili",
+     "Il server della ricerca non risponde: riavvia l'agente (in locale basta riavviare l'assistente)."),
     (NotesConnectionError("x"), 503, "note_non_raggiungibili",
      "Il servizio delle note non risponde: riavvia l'agente (in locale basta riavviare l'assistente)."),
     (RuntimeError("strano"), 500, "errore_imprevisto", "Errore imprevisto: strano. Riprova o usa 'clear'."),

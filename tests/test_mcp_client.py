@@ -62,6 +62,18 @@ def test_server_not_found():
     client.close()
 
 
+def test_connection_error_names_the_server():
+    client = MCPClient([sys.executable, "-m", "modulo_inesistente"], os.environ, timeout=10)
+    with pytest.raises(MCPConnectionError, match="Impossibile avviare il server degli strumenti") as exc:
+        client.start()
+    assert exc.value.server == "server degli strumenti"
+    search = MCPClient([sys.executable, "-m", "modulo_inesistente"], os.environ, timeout=10,
+                       name="server della ricerca")
+    with pytest.raises(MCPConnectionError, match="Impossibile avviare il server della ricerca") as exc:
+        search.start()
+    assert exc.value.server == "server della ricerca"
+
+
 def settings(level):
     return load_settings({"LMSTUDIO_BASE_URL": "http://x/v1", "LMSTUDIO_MODEL": "m", "LOG_LEVEL": level,
                           "DEFAULT_TIMEZONE": "Asia/Tokyo"})

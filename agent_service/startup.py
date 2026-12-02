@@ -16,8 +16,8 @@ from assistant.config import Settings, load_scope
 from assistant.citations import citation_warnings, combine_checks
 from assistant.graph import build_graph, system_prompt, today_line
 from assistant.llm import LMStudioUnavailable, ModelNotFound, build_chat_model, list_models
-from assistant.mcp_client import (MCPClient, MCPConnectionError, MCPPromptError, rag_server_command, server_command,
-                                  server_env)
+from assistant.mcp_client import (SEARCH_SERVER, MCPClient, MCPConnectionError, MCPPromptError, rag_server_command,
+                                  server_command, server_env)
 from assistant.notes import (TIMEOUT, LocalNotesService, _responds, build_confirmation_check, build_note_tools,
                              check_note_claims, wait_until_ready)
 from assistant.preferences import load_preferences
@@ -93,7 +93,9 @@ def build_agent(settings: Settings, root: Path) -> tuple[Agent, Callable[[], Non
             raise MCPConnectionError("Il server degli strumenti non espone nessuno strumento.")
         # Il catalogo arriva dal server (discovery), non è scritto nell'agente
         logger.info("[mcp] catalogo: %s", ", ".join(tool.name for tool in mcp_tools))
-        search_client = MCPClient(rag_server_command(), server_env(settings))
+        # La ricerca chiama il modello di embedding: aspetta quanto LM Studio, più un margine (non 30 s)
+        search_client = MCPClient(rag_server_command(), server_env(settings), timeout=settings.timeout + 30,
+                                  name=SEARCH_SERVER)
         stack.callback(search_client.close)
         search_tools = search_client.start()
         names = [tool.name for tool in mcp_tools]

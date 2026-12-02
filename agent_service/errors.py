@@ -5,7 +5,7 @@ import logging
 import openai
 
 from assistant.config import Settings
-from assistant.mcp_client import MCPConnectionError
+from assistant.mcp_client import SEARCH_SERVER, MCPConnectionError
 from assistant.notes import NotesConnectionError
 
 logger = logging.getLogger("agent_service.errors")
@@ -41,7 +41,8 @@ def classify(error: BaseException, settings: Settings) -> AgentError:
         return AgentError(502, "errore_modello", f"Errore dell'API del modello: {error}")
     if isinstance(error, MCPConnectionError):
         logger.warning("[mcp] collegamento con il server perso: %s", error)
-        return AgentError(503, "strumenti_non_raggiungibili", TOOLS_DOWN)
+        return AgentError(503, "strumenti_non_raggiungibili",
+                          SEARCH_DOWN if error.server == SEARCH_SERVER else TOOLS_DOWN)
     if isinstance(error, NotesConnectionError):
         logger.warning("[note] collegamento con il servizio perso: %s", error)
         return AgentError(503, "note_non_raggiungibili", NOTES_DOWN)
