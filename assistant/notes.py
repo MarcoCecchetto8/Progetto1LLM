@@ -15,6 +15,7 @@ import httpx
 from langchain_core.messages import AnyMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, ToolException, tool
+from pydantic import TypeAdapter, ValidationError
 
 from assistant.reviewer import last_question_index
 
@@ -109,18 +110,24 @@ def _confirmation_question(note: dict, today: date) -> str:
     return f"Elimino la nota {note['id']} «{note['text']}» · {due_phrase(note['due_date'], today)}? [s/N] "
 
 
+_NOTE_ID = TypeAdapter(int)
+
+
 def build_confirmation_check(client: httpx.Client,
                              today: Callable[[], date]) -> Callable[[list[dict], dict[int, bool]], list[dict]]:
     def check(calls: list[dict], decisions: dict[int, bool]) -> list[dict]:
         """Domande di conferma per le eliminazioni non ancora decise; le note inesistenti non chiedono nulla."""
         ids = []
         for call in calls:
-            note_id = call["args"].get("note_id") if call["name"] == "delete_note" else None
-            # I modelli locali passano spesso l'ID come stringa ("1"): il ToolNode lo converte, quindi va chiesto
-            if isinstance(note_id, str) and note_id.isascii() and note_id.isdigit():
-                note_id = int(note_id)
-            if (isinstance(note_id, int) and not isinstance(note_id, bool)
-                    and note_id not in decisions and note_id not in ids):
+            if call["name"] != "delete_note":
+                continue
+            # Stessa conversione degli argomenti dello strumento ("1", " 1", 1.0, "1.0" diventano 1): ogni ID che
+            # lo strumento userebbe va chiesto, altrimenti l'eliminazione risulterebbe annullata senza domanda
+            try:
+                note_id = _NOTE_ID.validate_python(call["args"].get("note_id"))
+            except ValidationError:
+                continue
+            if note_id not in decisions and note_id not in ids:
                 ids.append(note_id)
         needed = []
         for note_id in ids:

@@ -20,8 +20,16 @@ from pydantic import AnyUrl
 from assistant.config import Settings
 
 
+TOOLS_SERVER = "server degli strumenti"
+SEARCH_SERVER = "server della ricerca"
+
+
 class MCPConnectionError(Exception):
-    """Server degli strumenti non avviabile, terminato o senza risposta (non un errore dello strumento)."""
+    """Server MCP non avviabile, terminato o senza risposta (non un errore dello strumento)."""
+
+    def __init__(self, message: str, server: str = TOOLS_SERVER):
+        super().__init__(message)
+        self.server = server
 
 
 class MCPResourceError(Exception):
@@ -55,6 +63,10 @@ def server_command() -> list[str]:
     return [sys.executable, "-m", "lab_server"]
 
 
+def rag_server_command() -> list[str]:
+    return [sys.executable, "-m", "rag_server"]
+
+
 def server_env(settings: Settings) -> dict[str, str]:
     env = dict(os.environ)
     env["DEFAULT_TIMEZONE"] = settings.default_timezone
@@ -73,8 +85,10 @@ class MCPClient:
     e i tool restituiti lo usano in modo sincrono, così grafo e terminale restano sincroni.
     """
 
-    def __init__(self, command: list[str], env: Mapping[str, str], errlog=None, timeout: float = 30.0):
+    def __init__(self, command: list[str], env: Mapping[str, str], errlog=None, timeout: float = 30.0,
+                 name: str = TOOLS_SERVER):
         self.command = command
+        self.name = name
         self.env = dict(env)
         self.errlog = errlog
         self.timeout = timeout
@@ -103,7 +117,7 @@ class MCPClient:
             self.close()
             detail = str(error) or type(error).__name__
             raise MCPConnectionError(
-                f"Impossibile avviare il server degli strumenti ({' '.join(self.command)}): {detail}") from error
+                f"Impossibile avviare il {self.name} ({' '.join(self.command)}): {detail}", self.name) from error
         return [self._sync_tool(tool) for tool in tools]
 
     async def _run(self, ready: Future) -> None:
@@ -125,7 +139,7 @@ class MCPClient:
     def _sync_tool(self, tool: BaseTool) -> BaseTool:
         def call(**arguments) -> str:
             if self._closed:
-                raise MCPConnectionError("La sessione con il server degli strumenti è chiusa.")
+                raise MCPConnectionError(f"La sessione con il {self.name} è chiusa.", self.name)
             pending = asyncio.run_coroutine_threadsafe(tool.ainvoke(arguments), self._loop)
             try:
                 content = pending.result(timeout=self.timeout)
@@ -134,7 +148,7 @@ class MCPClient:
             except Exception as error:
                 pending.cancel()
                 detail = str(error) or type(error).__name__
-                raise MCPConnectionError(f"Il server degli strumenti non risponde: {detail}") from error
+                raise MCPConnectionError(f"Il {self.name} non risponde: {detail}", self.name) from error
             if isinstance(content, str):
                 return content
             return "\n".join(block["text"] for block in content if block.get("type") == "text")
@@ -148,19 +162,19 @@ class MCPClient:
         diventa error_class (rifiuto del server, la sessione resta utilizzabile).
         """
         if self._closed or self._client_session is None:
-            raise MCPConnectionError("La sessione con il server degli strumenti è chiusa.")
+            raise MCPConnectionError(f"La sessione con il {self.name} è chiusa.", self.name)
         pending = asyncio.run_coroutine_threadsafe(make_coroutine(self._client_session), self._loop)
         try:
             return pending.result(timeout=self.timeout)
         except McpError as error:
             if error.error.code in CONNECTION_CODES:
                 pending.cancel()
-                raise MCPConnectionError(f"Il server degli strumenti non risponde: {error}") from error
+                raise MCPConnectionError(f"Il {self.name} non risponde: {error}", self.name) from error
             raise error_class(str(error)) from None
         except Exception as error:
             pending.cancel()
             detail = str(error) or type(error).__name__
-            raise MCPConnectionError(f"Il server degli strumenti non risponde: {detail}") from error
+            raise MCPConnectionError(f"Il {self.name} non risponde: {detail}", self.name) from error
 
     def ping(self) -> None:
         """Richiesta leggera sulla sessione aperta: MCPConnectionError se il server non risponde."""

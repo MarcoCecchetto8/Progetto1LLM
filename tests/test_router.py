@@ -121,3 +121,14 @@ def test_router_line():
     assert router_line("conversazione", "domanda sull'ora  in\nuna città") == "[router] in ambito: domanda sull'ora in una città"
     assert router_line("fuori_ambito", "ricetta") == "[router] fuori ambito: ricetta"
     assert router_line("conversazione", "") == "[router] in ambito"
+
+
+def test_ambito_cucina():
+    from pathlib import Path
+    testo = (Path(__file__).resolve().parent.parent / "config" / "ambito.txt").read_text(encoding="utf-8")
+    righe = testo.splitlines()
+    assert any("tiramisù" in r and "→ conversazione" in r for r in righe)
+    resto = next(r for r in righe if r.startswith("Tutto il resto"))
+    assert "cucina" not in resto
+    for tema in ("meteo", "geografia", "attualità"):
+        assert any("→ fuori_ambito" in r and tema in r for r in righe)

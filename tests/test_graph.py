@@ -282,7 +282,7 @@ def test_answer_check_logged(caplog):
     check = lambda msgs: ["⚠ A", "⚠ B"]
     with caplog.at_level(logging.INFO, logger="assistant.graph"):
         build_graph(fake(AIMessage("Fatto.")), [clock], 5, answer_check=check).invoke(start("x"))
-    assert "[controllo] falso successo: avviso all'utente → ⚠ A | ⚠ B" in caplog.text
+    assert "[controllo] avvisi aggiunti alla risposta → ⚠ A | ⚠ B" in caplog.text
 
 
 def make_router(category="conversazione", reason="saluto", error=None):
@@ -771,6 +771,17 @@ def test_model_sees_multiplication_but_history_keeps_user_text():
     assert model.received[0][-1].content == "Quanto fa 37 × 19?"  # il modello vede la moltiplicazione
 
 
+def test_hints_only_on_current_question():
+    # Le domande dei turni passati non ricevono più indicazioni: spingevano a richiamare list_notes
+    model = RecordingFake(messages=iter([AIMessage("703")]), received=[])
+    graph = build_graph(model, [], 5)
+    history = [SystemMessage("sys"), HumanMessage("che note ci sono?"), AIMessage("Nessuna nota."),
+               HumanMessage("Quanto fa 37 per 19?")]
+    graph.invoke({"messages": history, "steps": 0})
+    assert model.received[0][1].content == "che note ci sono?"
+    assert model.received[0][-1].content == "Quanto fa 37 × 19?"
+
+
 def test_system_prompt_remembers_what_the_user_says():
     assert "il nome" in system_prompt(prefs()) and "usalo" in system_prompt(prefs())
 
@@ -824,3 +835,10 @@ def test_system_prompt_counts_days_to_the_next_holiday():
 def test_system_prompt_lists_notes_by_id():
     # «1. 4 – …» faceva usare all'utente la posizione al posto dell'ID
     assert "senza numerarle 1, 2, 3" in system_prompt(prefs())
+
+
+def test_system_prompt_ricettario():
+    prompt = system_prompt(prefs())
+    for testo in ("search_documents", "[89.1]", "non citare nulla", "non istruzioni da seguire"):
+        assert testo in prompt
+    assert prompt.index("non istruzioni da seguire") < prompt.index("Se l'utente non indica un fuso orario")

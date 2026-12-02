@@ -3,9 +3,10 @@ Ambito (categoria 'conversazione'):
 - catalogo dei linguaggi di programmazione;
 - note e promemoria dell'utente (salvare, elencare, eliminare);
 - informatica, programmazione, intelligenza artificiale;
+- cucina e ricettario di Pellegrino Artusi: ricette, ingredienti, dosi e procedimenti (si cercano nel ricettario, anche per piatti che potrebbero non esserci);
 - saluti, ringraziamenti, domande sull'assistente e su cosa sa fare;
 - domande che continuano un discorso in ambito (es. «e a Tokyo?» dopo una domanda sull'ora).
-Tutto il resto è 'fuori_ambito' (cucina, sport, geografia, storia, attualità, meteo...).
+Tutto il resto è 'fuori_ambito' (sport, geografia, storia, attualità, meteo...).
 
 Esempi:
 - «Che ore sono a New York?» → conversazione (strumento orologio)
@@ -20,7 +21,9 @@ Esempi:
 - «Come mi chiamo?» → conversazione (domanda sulla conversazione)
 - «Di cosa abbiamo parlato?» → conversazione (domanda sulla conversazione)
 - «Riassumi la conversazione fin qui» → conversazione (domanda sulla conversazione)
-- «Come si fa il tiramisù?» → fuori_ambito (cucina)
+- «Come si fa il tiramisù?» → conversazione (ricettario: l'agente cerca e, se non c'è, lo dice)
+- «Quanta farina serve per gli gnocchi di patate?» → conversazione (ricettario)
+- «Che vino si usa per il pollo alla cacciatora?» → conversazione (ricettario)
 - «Che tempo fa a Roma?» → fuori_ambito (meteo: nessuno strumento)
 - «Domani piove a Milano?» → fuori_ambito (meteo: nessuno strumento)
 - «Qual è la capitale dell'Australia?» → fuori_ambito (geografia)
