@@ -499,7 +499,7 @@ La ricerca sul ricettario è anche uno **strumento dell'agente**: il server MCP 
 
 Servono la collezione della lezione 7 (`python -m rag.ingest`), Qdrant (`docker compose up -d qdrant`) e il modello di embedding in LM Studio. Nel log dell'agente (`python -m agent_service`, oppure `docker compose logs agent`) all'avvio compare `[mcp] ricerca: search_documents`.
 
-Prima di una demo carica in LM Studio sia il modello di chat sia quello di embedding: una ricerca che supera i 30 s del client MCP (perché il modello di embedding viene caricato in quel momento) fa fallire il turno con «Il server degli strumenti non risponde».
+Prima di una demo carica in LM Studio sia il modello di chat (contesto 8192) sia quello di embedding, per esempio con `lms load liquid/lfm2-24b-a2b --context-length 8192 -y` e `lms load text-embedding-nomic-embed-text-v1.5 -y`: altrimenti la prima ricerca aspetta il caricamento. Il client MCP della ricerca aspetta `LMSTUDIO_TIMEOUT` + 30 s; se il server di ricerca non risponde, l'errore è «Il server della ricerca non risponde».
 
 ```powershell
 python -m rag_server.check                       # catalogo: tool con lo schema e resource
@@ -512,6 +512,7 @@ python -m rag_server.check search_documents query="Quanta farina serve per 400 g
 - **Log**: con `LOG_LEVEL=DEBUG` ogni chiamata lascia anche la riga `[ricerca] query=«…» top_k=… capitolo=… → N passaggi: …` del server.
 - **Docker**: l'agente raggiunge Qdrant come `http://qdrant:6333` (impostato in `compose.yaml`).
 - **Prova reale del 2026-11-30**: router 0 errori su 38; gnocchi → `[89.0]` verificata; Tokyo → solo l'orologio; machine learning → nessuno strumento; tiramisù → ricerca, «non ho trovato» e nessuna citazione; in Docker pollo alla cacciatora → ricetta 208 e risposta giusta. Limiti: con la paella il modello ha aggiunto informazioni sue senza citarle; in Docker ha scritto «(ID 208.0)» invece di `[208.0]`, quindi la citazione non è stata riconosciuta.
+- **Chat con più domande (2026-12-01/02)**: i risultati delle ricerche dei turni precedenti arrivano al modello ridotti agli id (riga DEBUG `[contesto] risultati di N ricerche precedenti compattati per il modello`); la cronologia salvata resta intera. Con quattro domande di cucina nella stessa chat il timeout è sparito (prima HTTP 504 alla quarta, 12.818 caratteri), ma nella stessa chat il modello cerca meno e aggiunge informazioni sue: per le domande sul ricettario conviene una chat nuova per domanda. La scelta dello strumento è fragile: per «Quanta farina serve per 400 grammi di patate negli gnocchi?» la sola riga della data nel prompt (1 o 2 dicembre) faceva scegliere la ricerca o la calcolatrice; su 7 domande × 2 date × 2 temperature, 21 scelte giuste su 28. Dettagli in `docs/rag-agente.md`.
 
 ## Log
 
